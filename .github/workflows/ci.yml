@@ -1,0 +1,57 @@
+name: M0 checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, dom, fileinfo, mbstring, pdo_sqlite, pcntl, posix, xml, zip
+          coverage: none
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          cache: npm
+      - run: composer install --no-interaction --no-progress
+      - run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          php artisan trivia:reverb-init --no-interaction
+          composer validate --strict
+          php artisan test
+          vendor/bin/pint --test
+      - run: npm ci && npm run build
+      - name: Live Redis and Reverb check
+        if: matrix.php == '8.3'
+        env:
+          REDIS_PORT: '16379'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y redis-server
+          redis-server --bind 127.0.0.1 --port 16379 --save '' --appendonly no > /tmp/trivia-redis.log 2>&1 &
+          redis_pid=$!
+          touch database/database.sqlite
+          php artisan migrate --no-interaction
+          php artisan reverb:start > /tmp/trivia-reverb.log 2>&1 &
+          reverb_pid=$!
+          php artisan queue:work redis --sleep=1 --tries=3 --timeout=60 > /tmp/trivia-worker.log 2>&1 &
+          worker_pid=$!
+          php artisan serve --host=127.0.0.1 --port=8000 --no-reload > /tmp/trivia-web.log 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" "$worker_pid" "$reverb_pid" "$redis_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/up >/dev/null; then break; fi
+            sleep 1
+          done
+          php artisan trivia:doctor
+          npm run smoke

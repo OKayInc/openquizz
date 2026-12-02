@@ -1,0 +1,25 @@
+{
+  "name": "trivia-system",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "smoke": "node tools/smoke.mjs"
+  },
+  "dependencies": {
+    "bootstrap": "^5.3.8",
+    "@popperjs/core": "^2.11.8",
+    "laravel-echo": "^2.3.0",
+    "pusher-js": "^8.4.0"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.3",
+    "laravel-vite-plugin": "^3.1.0",
+    "vite": "^8.0.0",
+    "ws": "^8.18.3"
+  }
+}

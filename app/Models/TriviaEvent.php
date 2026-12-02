@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Models;
+
+use App\Domain\Events\EventState;
+use Database\Factories\TriviaEventFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+
+#[Fillable(['name'])]
+class TriviaEvent extends Model
+{
+    /** @use HasFactory<TriviaEventFactory> */
+    use HasFactory;
+
+    protected function casts(): array
+    {
+        return ['state' => EventState::class];
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function hosts(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'event_hosts')->withTimestamps();
+    }
+}

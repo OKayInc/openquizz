@@ -1,0 +1,137 @@
+# Trivia System
+
+A self-hosted, open-source trivia system built with Laravel, Blade, Bootstrap 5,
+ordinary JavaScript, Redis, and Laravel Echo/Reverb. MIT licensed.
+
+**Current milestone: M0 — foundation.** This is a running application with tested
+domain rules and infrastructure. Login, event administration, question authoring,
+registration, and playable games are later milestones. No paid service is required.
+
+## Requirements
+
+- Git, PHP 8.3+ and Composer 2.7+; PHP 8.4/8.5 are also CI targets.
+- Laravel's usual PHP extensions: ctype, curl, dom, fileinfo, filter, hash,
+  mbstring, openssl, pcre, PDO, session, tokenizer, XML; pdo_sqlite for tests and
+  the quick start, pdo_mysql for MariaDB. Enable pcntl/posix for Linux workers.
+- Node.js 22.12+ (Node.js 24 recommended), npm, and Redis 7+.
+- SQLite for M0 development/tests. MariaDB configuration is available for the
+  application; MariaDB concurrency validation belongs to gameplay implementation.
+
+Install these using the packages appropriate for your Linux distribution. The
+Composer Predis client avoids requiring a separate PHP Redis extension.
+
+## Install and start
+
+From an extracted starter archive, or a clone of your own repository:
+
+```bash
+cd trivia-system
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan trivia:reverb-init
+touch database/database.sqlite
+php artisan migrate --seed
+npm ci
+npm run build
+php artisan test
+```
+
+The `cp` and `key:generate` commands above are for a **new installation**. Preserve
+an existing `.env` and application key when upgrading. `trivia:reverb-init` only
+fills missing Reverb credentials and never prints or rotates existing secrets.
+
+Start your Redis service, then:
+
+```bash
+php artisan trivia:doctor
+composer run dev
+```
+
+Open <http://127.0.0.1:8000>. **Send test** checks real delivery through the HTTP
+request, Redis queue worker, Reverb, and Laravel Echo in the browser. Each page
+load has a new diagnostic identifier; reload to repeat the test.
+
+`composer run dev` runs the development web server, Redis worker, Reverb, and
+Vite together. To run these separately:
+
+```bash
+php artisan serve --host=127.0.0.1 --port=8000
+php artisan queue:work redis --sleep=1 --tries=3 --timeout=60
+php artisan reverb:start
+npm run dev
+```
+
+Run each command in a separate terminal. Alternatively, build assets with
+`npm run build` and omit the Vite development process. Stop an old Vite process
+before testing a production asset build.
+
+With the application, Redis worker, and Reverb running, the CLI integration check is:
+
+```bash
+npm run smoke
+```
+
+Set `SMOKE_BASE_URL=http://127.0.0.1:8001` if using a different application URL.
+The smoke test uses a real CSRF-protected session and fails without WebSocket
+receipt; it does not merely check that a job was dispatched.
+
+## What M0 includes
+
+- Seven domain boundaries: identity, events, questions, participants, gameplay,
+  scoring, and billing.
+- Event and live-question state machines; exclusive server-side answer deadlines.
+- `+X` correct / `-Y` incorrect / `0` unanswered, with `0 < X < Y` enforced.
+- User/event migrations and a unique many-to-many host association. System-owner
+  authority is global; a host's authority is limited to explicitly assigned events.
+- Authorization policies and private host/user broadcast channels.
+- Redis cache/queues with jobs dispatched after successful database commits;
+  Reverb server and Echo client configuration.
+- An accessible, responsive Blade/Bootstrap foundation page with a local-only
+  end-to-end diagnostic, plus `trivia:doctor` for infrastructure configuration.
+- Idempotent local/test fixtures, unit/feature tests, a live integration check,
+  dependency lockfiles, and GitHub Actions CI configuration.
+
+There is no Livewire, frontend SPA, paid broadcasting account, or Docker dependency.
+The Pusher libraries here implement Reverb's protocol; they do not require a Pusher
+subscription. Telegram can later adapt the same application commands; no bot or
+Telegram credentials are needed for M0.
+
+## Fixtures and access
+
+`php artisan db:seed` adds four fixture identities and two events in `local` or
+`testing`. Host A and host B share event 1; only host B manages event 2. Fixture
+passwords are random and are not printed. There is no fixture login or
+preconfigured production owner. Authentication and owner provisioning are M1 work.
+The explicit fixture seeder refuses production execution, even with `--force`.
+
+## Development checks
+
+```bash
+composer validate --strict
+php artisan test
+composer lint
+npm run build
+php artisan view:cache
+```
+
+Tests use an isolated in-memory SQLite database and array cache/session drivers;
+they do not require Redis. `npm run smoke` is the separate real-service check.
+See [M0 acceptance](docs/M0.md), [architecture](docs/ARCHITECTURE.md),
+[gameplay rules](docs/GAMEPLAY.md), and [operations](docs/OPERATIONS.md).
+Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Create your repository
+
+The archive contains source and lockfiles, not a remote repository or its history.
+After extraction, create your own Git repository and make the initial commit:
+
+```bash
+git init -b main
+git add .
+git commit -m "Implement M0 foundation"
+```
+
+The ignored `.env`, databases, dependencies, logs, and build artifacts stay local.
+The application began from the official Laravel 13 skeleton; see
+[THIRD_PARTY.md](THIRD_PARTY.md) for attribution.

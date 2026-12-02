@@ -1,0 +1,28 @@
+@import 'bootstrap/dist/css/bootstrap.min.css';
+:root { --bs-body-bg: #f5f5f0; --bs-body-color: #192d2c; --bs-secondary-color: #5e706d; }
+body { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+.page-shell { max-width: 1180px; }
+.brand { color: #192d2c; font-size: 1.05rem; font-weight: 750; letter-spacing: -.03em; }
+.brand-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #192d2c; color: #b5e6a0; font-size: 1.4rem; }
+.milestone, .eyebrow { font-size: .7rem; letter-spacing: .14em; font-weight: 750; }
+.milestone { border: 1px solid #cbd5c6; border-radius: 50px; padding: 8px 14px; }
+.hero { padding: 72px 0 56px; }
+h1 { font-size: clamp(2.3rem, 5vw, 3.8rem); font-weight: 650; line-height: 1.05; letter-spacing: -.055em; }
+h2 { font-size: 1.5rem; font-weight: 650; letter-spacing: -.035em; }
+h3 { font-size: 1.2rem; font-weight: 650; letter-spacing: -.025em; }
+.lead { font-size: 1.15rem; font-weight: 400; }
+.foundation-card { background: #e7eddc; border: 1px solid #d8e2cf; padding: 32px; border-radius: 20px; }
+.status-dot { display: block; height: 12px; width: 12px; border-radius: 50%; background: #386b45; box-shadow: 0 0 0 7px #d6e5c9; }
+.probe-panel { background: #192d2c; color: #f5f5f0; padding: 32px; border-radius: 20px; }
+.probe-panel .text-secondary { color: #bacbc6 !important; }
+.probe-panel .eyebrow { color: #b5e6a0; }
+.btn-primary { --bs-btn-bg: #b5e6a0; --bs-btn-color: #163121; --bs-btn-border-color: #b5e6a0; --bs-btn-hover-bg: #c7f1b5; --bs-btn-hover-color: #163121; --bs-btn-hover-border-color: #c7f1b5; --bs-btn-disabled-bg: #b5e6a0; --bs-btn-disabled-color: #163121; --bs-btn-disabled-border-color: #b5e6a0; font-weight: 650; border-radius: 12px; }
+.probe-status { padding: 14px 18px; border: 1px solid #48605a; border-radius: 12px; color: #d3e1dc; font-size: .95rem; }
+.probe-status[data-state="passed"] { color: #b5e6a0; border-color: #b5e6a0; }
+.probe-status[data-state="failed"] { color: #ffcfb6; border-color: #cb8c71; }
+.module-card, .next-card { background: #fff; border: 1px solid #e0e4dc; padding: 26px; border-radius: 16px; }
+.module-number { display: block; font-size: .75rem; color: #778b83; margin-bottom: 24px; }
+.module-card p, .next-card p { font-size: .92rem; line-height: 1.6; }
+.next-card { display: flex; flex-direction: column; justify-content: center; background: #ebeee5; }
+.skip-link { display: inline-block; padding: 12px; }
+@media (max-width: 575px) { .hero { padding: 42px 0 32px; } .probe-panel { padding: 24px; } .page-shell { padding-inline: 20px; } }
