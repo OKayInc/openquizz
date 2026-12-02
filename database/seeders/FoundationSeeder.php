@@ -22,8 +22,13 @@ class FoundationSeeder extends Seeder
             foreach (['owner', 'host-a', 'host-b', 'participant'] as $name) {
                 $users[$name] = User::firstOrCreate(
                     ['email' => $name.'@trivia.test'],
-                    ['name' => ucfirst($name), 'password' => Str::random(64), 'is_system_owner' => $name === 'owner'],
+                    ['name' => ucfirst($name), 'password' => Str::random(64)],
                 );
+                $users[$name]->forceFill([
+                    'email_verified_at' => $users[$name]->email_verified_at ?? now(),
+                    'is_system_owner' => $name === 'owner',
+                    'can_create_events' => in_array($name, ['host-a', 'host-b'], true),
+                ])->save();
             }
             $shared = TriviaEvent::firstOrCreate(
                 ['name' => 'M0 shared event', 'created_by' => $users['host-a']->id],

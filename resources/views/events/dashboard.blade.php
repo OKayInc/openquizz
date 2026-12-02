@@ -1,0 +1,53 @@
+@extends('layouts.account')
+@section('title', 'Dashboard')
+@section('content')
+<h1 class="h2 mb-4">Dashboard</h1>
+<p>Welcome, {{ auth()->user()->name }}.</p>
+@if ($invitations->isNotEmpty())
+    <section class="module-card mb-4">
+        <h2>Co-host invitations</h2>
+        @foreach ($invitations as $invitation)
+            <div class="border-top py-3">
+                <h3>{{ $invitation->event->name }}</h3>
+                <p class="small text-secondary">Expires {{ $invitation->expires_at->toDateTimeString() }}</p>
+                <div class="d-flex gap-2">
+                    <form method="POST" action="{{ route('invitations.accept', $invitation) }}">
+                        @csrf
+                        <button class="btn btn-primary">Accept</button>
+                    </form>
+                    <form method="POST" action="{{ route('invitations.decline', $invitation) }}">
+                        @csrf
+                        <button class="btn btn-outline-secondary">Decline</button>
+                    </form>
+                </div>
+            </div>
+        @endforeach
+    </section>
+@endif
+@if (auth()->user()->mayCreateEvents())
+    <section class="module-card mb-4">
+        <h2>Create a draft event</h2>
+        <form method="POST" action="{{ route('events.store') }}" class="d-flex flex-wrap align-items-end gap-3">
+            @csrf
+            <div class="flex-grow-1">
+                <label for="name" class="form-label">Event name</label>
+                <input id="name" name="name" class="form-control" maxlength="255" required value="{{ old('name') }}">
+            </div>
+            <button class="btn btn-primary">Create event</button>
+        </form>
+    </section>
+@endif
+<section class="module-card">
+    <h2>{{ auth()->user()->is_system_owner ? 'All events' : 'Events you host' }}</h2>
+    <div class="list-group list-group-flush">
+        @forelse ($events as $event)
+            <a class="list-group-item list-group-item-action d-flex justify-content-between" href="{{ route('events.show', $event) }}">
+                <span>{{ $event->name }}</span><span class="text-secondary">{{ ucfirst($event->state->value) }}</span>
+            </a>
+        @empty
+            <p class="text-secondary">You do not manage any events yet.</p>
+        @endforelse
+    </div>
+    <div class="mt-3">{{ $events->links() }}</div>
+</section>
+@endsection

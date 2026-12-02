@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['name'])]
 class TriviaEvent extends Model
@@ -29,5 +30,10 @@ class TriviaEvent extends Model
     public function hosts(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'event_hosts')->withTimestamps();
+    }
+
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(HostInvitation::class);
     }
 }

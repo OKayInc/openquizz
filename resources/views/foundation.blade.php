@@ -15,7 +15,15 @@
         <a class="brand d-flex align-items-center gap-3 text-decoration-none" href="{{ route('home') }}">
             <span class="brand-mark" aria-hidden="true">T</span><span>Trivia System</span>
         </a>
-        <span class="milestone">M0 <span class="d-none d-sm-inline">/ FOUNDATION</span></span>
+        <nav class="d-flex flex-wrap align-items-center gap-3" aria-label="Account navigation">
+            @auth
+                <a class="btn btn-primary" href="{{ route('dashboard') }}">Dashboard</a>
+                <form method="POST" action="{{ route('logout') }}">@csrf <button class="btn btn-outline-secondary">Sign out</button></form>
+            @else
+                <a href="{{ route('login') }}">Sign in</a>
+                <a class="btn btn-primary" href="{{ route('register') }}">Register</a>
+            @endauth
+        </nav>
     </header>
     <main id="main">
         <section class="hero row align-items-center g-4">
@@ -23,7 +31,7 @@
                 <p class="eyebrow">SELF-HOSTED · OPEN SOURCE</p>
                 <h1>A fair game starts<br class="d-none d-md-block"> with a solid foundation.</h1>
                 <p class="lead mt-4">One trivia engine. A shared screen. Every player in the game.</p>
-                <p class="text-secondary mb-0">The M0 application is installed. Event management and live gameplay arrive in the next milestones.</p>
+                <p class="text-secondary mb-0">The M0 application is installed. M1 accounts and event host management are available. Live gameplay arrives in later milestones.</p>
             </div>
             <div class="col-lg-4">
                 <div class="foundation-card">
@@ -74,9 +82,9 @@
                 @endforeach
                 <div class="col-md-6 col-xl-8">
                     <article class="next-card h-100">
-                        <p class="eyebrow">UP NEXT · M1</p>
+                        <p class="eyebrow">AVAILABLE · M1</p>
                         <h3>People, events, and co-hosts.</h3>
-                        <p class="text-secondary mb-0">Sign-in and event management will use the access boundaries established here.</p>
+                        <p class="text-secondary mb-0">Register, verify your email, and manage your assigned events.</p>
                     </article>
                 </div>
             </div>

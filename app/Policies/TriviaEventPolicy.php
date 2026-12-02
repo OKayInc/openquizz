@@ -9,7 +9,7 @@ class TriviaEventPolicy
 {
     public function manage(User $user, TriviaEvent $event): bool
     {
-        return $user->is_system_owner || $event->hosts()->whereKey($user->id)->exists();
+        return $user->hasVerifiedEmail() && ($user->is_system_owner || $event->hosts()->whereKey($user->id)->exists());
     }
 
     public function inviteHost(User $user, TriviaEvent $event): bool

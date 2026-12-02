@@ -3,9 +3,11 @@
 A self-hosted, open-source trivia system built with Laravel, Blade, Bootstrap 5,
 ordinary JavaScript, Redis, and Laravel Echo/Reverb. MIT licensed.
 
-**Current milestone: M0 — foundation.** This is a running application with tested
-domain rules and infrastructure. Login, event administration, question authoring,
-registration, and playable games are later milestones. No paid service is required.
+**Current milestone: M1 — accounts and event hosts.** The M0 infrastructure is
+extended with verified accounts, owner provisioning, event-scoped co-host
+invitations, and draft event management. Question authoring, participant
+registration and playable games are later milestones. No paid service is required.
+See [M1 installation and acceptance](docs/M1.md).
 
 ## Requirements
 
@@ -101,8 +103,8 @@ Telegram credentials are needed for M0.
 
 `php artisan db:seed` adds four fixture identities and two events in `local` or
 `testing`. Host A and host B share event 1; only host B manages event 2. Fixture
-passwords are random and are not printed. There is no fixture login or
-preconfigured production owner. Authentication and owner provisioning are M1 work.
+passwords are random and are not printed. Fixture passwords are not intended for login. For production owner provisioning,
+register and verify an account, then use `php artisan trivia:make-owner EMAIL`.
 The explicit fixture seeder refuses production execution, even with `--force`.
 
 ## Development checks
