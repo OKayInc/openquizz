@@ -7,6 +7,7 @@ use App\Domain\Identity\AccountRules;
 use App\Models\HostInvitation;
 use App\Models\TriviaEvent;
 use App\Models\User;
+use App\Notifications\HostInvited;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,7 @@ class EventHostController extends Controller
         $request->merge(['email' => AccountRules::email($request->string('email')->toString())]);
         $input = $request->validate(['email' => ['required', 'email', 'max:255']]);
         $invitation = $hosts->invite($request->user(), $event, $input['email']);
-        Notification::route('mail', $invitation->email)->notify(new \App\Notifications\HostInvited($event->name));
+        Notification::route('mail', $invitation->email)->notify(new HostInvited($event->name));
 
         return back()->with('status', 'Invitation sent. The recipient must verify their email and accept it.');
     }
