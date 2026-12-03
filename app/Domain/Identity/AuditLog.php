@@ -5,6 +5,7 @@ namespace App\Domain\Identity;
 use App\Models\TriviaEvent;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 final class AuditLog
 {
@@ -13,9 +14,10 @@ final class AuditLog
         ?User $actor = null,
         ?TriviaEvent $event = null,
         ?User $subject = null,
-        ?int $invitationId = null,
+        ?string $invitationId = null,
     ): void {
         DB::table('audit_entries')->insert([
+            'id' => (string) Str::uuid(),
             'action' => $action,
             'actor_id' => $actor?->id,
             'subject_user_id' => $subject?->id,
