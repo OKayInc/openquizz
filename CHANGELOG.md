@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — M1.14 UUID primary keys
+
+UUID v4 domain primary and foreign keys, numeric route/channel rejection,
+and a guarded CLI account/event purge for empty-schema upgrades.
+
 ## Unreleased — M1 accounts and host management
 
 Verified accounts, password recovery and profile settings, CLI owner provisioning,

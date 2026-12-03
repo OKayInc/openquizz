@@ -17,7 +17,7 @@ Route::middleware('guest')->group(function (): void {
 Route::middleware(['auth', 'auth.session'])->group(function (): void {
     Route::post('/logout', [AccountController::class, 'logout'])->name('logout');
     Route::view('/email/verify', 'identity.verify-email')->name('verification.notice');
-    Route::get('/email/verify/{id}/{hash}', [AccountController::class, 'verify'])->middleware(['signed', 'throttle:6,1'])->name('verification.verify');
+    Route::get('/email/verify/{id}/{hash}', [AccountController::class, 'verify'])->middleware(['signed', 'throttle:6,1'])->name('verification.verify')->whereUuid('id');
     Route::post('/email/verification-notification', [AccountController::class, 'resendVerification'])->middleware('throttle:6,1')->name('verification.send');
     Route::view('/account', 'identity.account')->name('account');
     Route::patch('/account', [AccountController::class, 'updateProfile'])->middleware('throttle:10,1')->name('account.update');

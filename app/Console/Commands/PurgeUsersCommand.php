@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Console\Commands;
+
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class PurgeUsersCommand extends Command
+{
+    protected $signature = 'trivia:purge-users {--dry-run : Report affected records without deleting anything}';
+
+    protected $description = 'Permanently purge all users, events, host invitations, audit records and sessions';
+
+    // This order works with the original integer schema and the UUID schema.
+    private const TABLES = [
+        'audit_entries',
+        'host_invitations',
+        'event_hosts',
+        'trivia_events',
+        'password_reset_tokens',
+        'sessions',
+        'users',
+    ];
+
+    public function handle(): int
+    {
+        foreach (self::TABLES as $table) {
+            if (! Schema::hasTable($table)) {
+                $this->error('Expected M1 table is missing: '.$table);
+
+                return self::FAILURE;
+            }
+        }
+
+        $this->line('Environment: '.app()->environment());
+        $this->line('Database: '.DB::connection()->getDatabaseName());
+        $this->table(['Table', 'Records'], array_map(
+            fn (string $table): array => [$table, DB::table($table)->count()],
+            self::TABLES,
+        ));
+
+        if ($this->option('dry-run')) {
+            $this->info('Dry run: no records were deleted.');
+
+            return self::SUCCESS;
+        }
+
+        if (! app()->environment('testing')) {
+            if (! app()->isDownForMaintenance()) {
+                $this->error('Put this application in maintenance mode with artisan down before purging.');
+
+                return self::FAILURE;
+            }
+
+            if (config('session.driver') !== 'database'
+                || config('session.table') !== 'sessions'
+                || (config('session.connection') ?: DB::getDefaultConnection()) !== DB::getDefaultConnection()
+                || config('auth.passwords.users.table') !== 'password_reset_tokens') {
+                $this->error('This command requires the standard M1 database session and password reset configuration.');
+
+                return self::FAILURE;
+            }
+        }
+
+        $this->warn('This includes all system owners and all events, not just regular users.');
+        $this->warn('Stop workers and back up the database before proceeding.');
+
+        if (! $this->confirm('Permanently delete every listed record?', false)) {
+            $this->info('Cancelled. No records were deleted.');
+
+            return self::FAILURE;
+        }
+
+        DB::transaction(function (): void {
+            foreach (self::TABLES as $table) {
+                DB::table($table)->delete();
+            }
+        });
+
+        $this->info('All accounts and dependent M1 records were deleted. Register and verify a new account, then run trivia:make-owner.');
+
+        return self::SUCCESS;
+    }
+}
