@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\EventHostController;
+use App\Http\Controllers\EventSettingsController;
 use App\Http\Controllers\FoundationController;
 use App\Http\Controllers\SystemUserController;
 use App\Http\Middleware\EnsureLocalDiagnostics;
@@ -18,6 +19,8 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function (): void
     Route::post('/events', [EventHostController::class, 'store'])->middleware('throttle:20,1')->name('events.store');
     Route::get('/events/{event}', [EventHostController::class, 'show'])->name('events.show')->whereUuid('event');
     Route::patch('/events/{event}', [EventHostController::class, 'update'])->name('events.update')->whereUuid('event');
+    Route::get('/events/{event}/settings', [EventSettingsController::class, 'edit'])->name('events.settings.edit')->whereUuid('event');
+    Route::patch('/events/{event}/settings', [EventSettingsController::class, 'update'])->name('events.settings.update')->whereUuid('event');
     Route::post('/events/{event}/invitations', [EventHostController::class, 'invite'])->middleware('throttle:10,1')->name('events.invite')->whereUuid('event');
     Route::delete('/events/{event}/invitations/{invitation}', [EventHostController::class, 'cancel'])->name('events.invitations.cancel')->whereUuid(['event', 'invitation']);
     Route::delete('/events/{event}/hosts/{host}', [EventHostController::class, 'remove'])->name('events.hosts.remove')->whereUuid(['event', 'host']);

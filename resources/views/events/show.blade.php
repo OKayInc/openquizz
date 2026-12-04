@@ -13,6 +13,7 @@
             <label for="name" class="form-label">Name</label>
             <input id="name" name="name" class="form-control mb-3" required maxlength="255" value="{{ old('name', $event->name) }}">
             <button class="btn btn-primary">Save name</button>
+            <a class="btn btn-outline-primary" href="{{ route('events.settings.edit', $event) }}">Configure event</a>
         </form>
     </section>
 @endif
