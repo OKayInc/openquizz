@@ -17,7 +17,7 @@ final class AuditLog
         ?string $invitationId = null,
     ): void {
         DB::table('audit_entries')->insert([
-            'id' => (string) Str::uuid(),
+            'id' => (string) Str::uuid7(),
             'action' => $action,
             'actor_id' => $actor?->id,
             'subject_user_id' => $subject?->id,

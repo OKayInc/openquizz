@@ -34,7 +34,7 @@ class DoctorCommand extends Command
         };
         $check('Database and migrations', function (): void {
             DB::select('select 1');
-            foreach (['users', 'trivia_events', 'event_hosts', 'failed_jobs', 'sessions', 'host_invitations', 'audit_entries', 'question_categories', 'trivia_questions', 'question_options', 'question_images'] as $table) {
+            foreach (['users', 'trivia_events', 'event_hosts', 'failed_jobs', 'sessions', 'host_invitations', 'audit_entries', 'question_categories', 'trivia_questions', 'question_options', 'question_images', 'event_registrations'] as $table) {
                 if (! Schema::hasTable($table)) {
                     throw new RuntimeException('Missing migration.');
                 }
@@ -52,6 +52,11 @@ class DoctorCommand extends Command
                 if (! Schema::hasColumns($table, $required)) {
                     throw new RuntimeException('Missing M2 migration.');
                 }
+            }
+        });
+        $check('M3 registration schema', function (): void {
+            if (! Schema::hasColumns('event_registrations', ['id', 'trivia_event_id', 'user_id', 'created_at', 'updated_at'])) {
+                throw new RuntimeException('Missing M3 migration.');
             }
         });
         $check('Private question media read/write/delete', function (): void {

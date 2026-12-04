@@ -11,6 +11,6 @@ trait HasUuidPrimaryKey
 
     public function newUniqueId(): string
     {
-        return (string) Str::uuid();
+        return (string) Str::uuid7();
     }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — M3 UUIDv7 primary keys
+
+New application records receive UUIDv7 primary keys. Existing UUIDv4 records,
+foreign keys and public links continue to work without a data migration.
+
 ## Unreleased — M1.14 UUID primary keys
 
 UUID v4 domain primary and foreign keys, numeric route/channel rejection,

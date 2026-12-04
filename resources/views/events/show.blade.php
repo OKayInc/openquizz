@@ -26,6 +26,15 @@
     </div>
 </section>
 <section class="module-card mb-4">
+    <h2>Participant registration</h2>
+    @if (\App\Domain\Participants\RegisterParticipant::isPubliclyAvailable($event))
+        <p>Share the public event page with participants.</p>
+        <a class="btn btn-outline-primary" href="{{ route('participants.show', $event) }}">Public event page</a>
+    @else
+        <p class="mb-0 text-secondary">Public registration is unavailable for this event.</p>
+    @endif
+</section>
+<section class="module-card mb-4">
     <h2>Questions</h2>
     <p>Manage the questions and categories for this event.</p>
     <a class="btn btn-primary" href="{{ route('events.questions.index', $event) }}">Question bank</a>

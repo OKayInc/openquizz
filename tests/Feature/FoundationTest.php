@@ -18,7 +18,10 @@ class FoundationTest extends TestCase
     public function test_home_and_health_routes_work_without_game_data(): void
     {
         $this->withoutVite();
-        $this->get('/')->assertOk()->assertSee('Trivia System')->assertSee('M0 application is installed');
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Trivia System')
+            ->assertSee('href="'.route('participants.index').'"', false);
         $this->get('/up')->assertOk();
     }
 

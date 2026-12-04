@@ -1,7 +1,10 @@
 # M1.14 — UUID primary keys and controlled account purge
 
-Application entities use UUID v4 string primary keys directly in their existing
-id columns. There is no integer surrogate key or secondary public UUID column.
+M1.14 introduced UUIDv4 primary keys. Starting with M3, new application
+entities receive UUIDv7 keys in the same `id` columns. Existing UUIDv4 records
+keep their IDs, links and relationships until their normal deletion. Deploying
+this generator change on a UUID-based installation requires no data migration
+or purge.
 Users, trivia events, invitations, audit records and all references to those
 entities use UUIDs, including the user reference in database sessions.
 The event_hosts composite primary key consists of two UUIDs.
@@ -13,13 +16,15 @@ these framework-only records are not application entities or public URLs.
 Do not change their schema without replacing the corresponding framework driver.
 
 Use App\Models\Concerns\HasUuidPrimaryKey for all future Eloquent domain
-entities. Generate UUID v4 explicitly for direct query-builder inserts.
+entities. Use `Str::uuid7()` for primary keys in direct query-builder inserts.
+Foreign keys always copy the referenced ID, whether it is UUIDv4 or UUIDv7.
 Use uuid('id')->primary() and foreignUuid() for new domain migrations.
 UUIDs are not access credentials; retain all authorization policies.
 
-## Upgrade existing M1 test deployment
+## Historical M1.14 upgrade from integer primary keys
 
-This conversion is intentionally empty-schema only. It refuses to run if any
+This procedure applies only to test installations that still use integer keys.
+The integer-to-UUID conversion is intentionally empty-schema only. It refuses to run if any
 identity, event, audit, session or password-reset records remain. It does not
 convert existing populated data, and a separate preservation migration would
 be required if those records must be retained.

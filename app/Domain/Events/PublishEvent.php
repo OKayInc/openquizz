@@ -41,6 +41,9 @@ final readonly class PublishEvent
                 }
                 $event->published_at = now();
             } elseif ($next === EventState::Draft) {
+                if ($event->registrations()->exists()) {
+                    throw ValidationException::withMessages(['publication' => 'An event with participant registrations cannot return to draft.']);
+                }
                 $event->published_at = null;
             }
 

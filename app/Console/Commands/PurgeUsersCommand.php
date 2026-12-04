@@ -24,8 +24,8 @@ class PurgeUsersCommand extends Command
         'users',
     ];
 
-    // Optional tables allow the command to run on an existing pre-M2 installation.
-    private const QUESTION_TABLES = ['question_options', 'question_images', 'trivia_questions', 'question_categories'];
+    // Optional tables allow the command to run on an existing pre-M2/M3 installation.
+    private const QUESTION_TABLES = ['event_registrations', 'question_options', 'question_images', 'trivia_questions', 'question_categories'];
 
     public function handle(): int
     {
