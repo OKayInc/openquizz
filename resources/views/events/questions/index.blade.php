@@ -6,7 +6,7 @@
 @php($draft = $event->state === \App\Domain\Events\EventState::Draft)
 <p class="text-secondary">Questions and categories belong to this event. All its authorized hosts can collaborate.</p>
 @if (! $draft)
-    <div class="alert alert-info">This event is not a draft. Question editing is locked.</div>
+    <div class="alert alert-info">This event is not a draft. Question editing and reordering are locked. You can copy questions to an authorized draft event.</div>
 @endif
 <section class="module-card mb-4">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -15,11 +15,43 @@
             <a href="{{ route('events.questions.create', $event) }}" class="btn btn-primary">Add question</a>
         @endif
     </div>
+    @if ($questions->isNotEmpty() && $copyTargets->isNotEmpty())
+        <form id="copy-selected-questions" method="POST" action="{{ route('events.questions.copy', $event) }}" class="border rounded p-3 mt-3">
+            @csrf
+            <h3 class="h6">Copy selected questions</h3>
+            <p class="form-text">Select up to {{ \App\Domain\Questions\ReuseQuestions::MAX_COPY_BATCH }} questions below, choose a draft destination, then copy. Copies are independent and appended in source order.</p>
+            <div class="d-flex align-items-end flex-wrap gap-2">
+                <div class="flex-grow-1">
+                    <label for="destination-event" class="form-label">Destination event</label>
+                    <select class="form-select" name="destination_event_id" id="destination-event" required>
+                        <option value="">Choose a draft event</option>
+                        @foreach ($copyTargets as $target)
+                            <option value="{{ $target->id }}" @selected(old('destination_event_id', $draft ? $event->id : '') === $target->id)>{{ $target->name }}{{ $target->id === $event->id ? ' (this event)' : '' }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <button class="btn btn-outline-primary" type="submit">Copy selected</button>
+            </div>
+            <div class="form-text">Custom scoring and time limits are preserved. Inherited rules use the destination defaults. Matching categories are reused.</div>
+        </form>
+    @endif
     @forelse ($questions as $question)
+        @php($ordinal = $questions->firstItem() + $loop->index)
         <div class="border-top py-3 mt-2">
             <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+                @if ($copyTargets->isNotEmpty())
+                    <div class="form-check mt-1">
+                        <input type="checkbox" class="form-check-input" name="question_ids[]" value="{{ $question->id }}" form="copy-selected-questions" id="select-{{ $question->id }}" aria-label="Select question {{ $ordinal }}">
+                    </div>
+                @endif
                 <div class="flex-grow-1">
-                    <p class="fw-semibold text-break mb-1">{{ $question->position }}. {{ $question->prompt }}</p>
+                    <p class="fw-semibold text-break mb-1">
+                        @if ($copyTargets->isNotEmpty())
+                            <label for="select-{{ $question->id }}">{{ $ordinal }}. {{ $question->prompt }}</label>
+                        @else
+                            {{ $ordinal }}. {{ $question->prompt }}
+                        @endif
+                    </p>
                     <p class="small text-secondary mb-1">{{ str_replace('_', ' ', ucfirst($question->answer_type->value)) }} · {{ $question->category?->name ?? 'Uncategorized' }} · {{ $question->images_count }} question image(s)</p>
                     <p class="small mb-0">
                         +{{ $question->correct_points ?? $event->correct_points }} / −{{ $question->incorrect_penalty ?? $event->incorrect_penalty }} points ·
@@ -27,8 +59,27 @@
                     </p>
                 </div>
                 @if ($draft)
-                    <div class="d-flex gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
                         <a class="btn btn-outline-primary btn-sm" href="{{ route('events.questions.edit', [$event, $question]) }}">Edit</a>
+                        <form method="POST" action="{{ route('events.questions.copy', $event) }}">
+                            @csrf
+                            <input type="hidden" name="destination_event_id" value="{{ $event->id }}">
+                            <input type="hidden" name="question_ids[]" value="{{ $question->id }}">
+                            <button class="btn btn-outline-primary btn-sm" type="submit">Duplicate</button>
+                        </form>
+                        <form method="POST" action="{{ route('events.questions.move', [$event, $question]) }}" class="d-flex gap-1">
+                            @csrf
+                            @method('PATCH')
+                            <button class="btn btn-outline-secondary btn-sm" type="submit" name="direction" value="up" @disabled($ordinal === 1)>Move earlier</button>
+                            <button class="btn btn-outline-secondary btn-sm" type="submit" name="direction" value="down" @disabled($ordinal === $questions->total())>Move later</button>
+                        </form>
+                        <form method="POST" action="{{ route('events.questions.move', [$event, $question]) }}" class="d-flex align-items-center gap-1">
+                            @csrf
+                            @method('PATCH')
+                            <label class="visually-hidden" for="position-{{ $question->id }}">New position for question {{ $ordinal }}</label>
+                            <input type="number" class="form-control form-control-sm" id="position-{{ $question->id }}" name="position" min="1" max="{{ $questions->total() }}" value="{{ $ordinal }}" required style="width: 5rem">
+                            <button class="btn btn-outline-secondary btn-sm" type="submit">Move to</button>
+                        </form>
                         <form method="POST" action="{{ route('events.questions.destroy', [$event, $question]) }}" data-confirm="Delete this draft question and its answers?">
                             @csrf
                             @method('DELETE')

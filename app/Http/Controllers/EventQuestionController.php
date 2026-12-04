@@ -12,13 +12,21 @@ use Illuminate\Support\Facades\Gate;
 
 class EventQuestionController extends Controller
 {
-    public function index(TriviaEvent $event): View
+    public const PAGE_SIZE = 30;
+
+    public function index(Request $request, TriviaEvent $event): View
     {
         Gate::authorize('manage', $event);
 
+        $user = $request->user();
+        $targets = $user->is_system_owner ? TriviaEvent::query() : $user->hostedEvents();
+
         return view('events.questions.index', [
+            'copyTargets' => $targets->where('trivia_events.state', EventState::Draft->value)
+                ->orderBy('trivia_events.name')->orderBy('trivia_events.id')
+                ->get(['trivia_events.id', 'trivia_events.name']),
             'event' => $event,
-            'questions' => $event->questions()->with('category')->withCount('images')->orderBy('position')->paginate(30),
+            'questions' => $event->questions()->with('category')->withCount('images')->orderBy('position')->paginate(self::PAGE_SIZE),
             'categories' => $event->questionCategories()->withCount('questions')->orderBy('name')->get(),
         ]);
     }
