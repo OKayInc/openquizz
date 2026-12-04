@@ -8,11 +8,14 @@ use App\Models\QuestionCategory;
 use App\Models\TriviaEvent;
 use App\Models\TriviaQuestion;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class ManageQuestions
 {
@@ -66,48 +69,78 @@ final class ManageQuestions
 
     public function save(User $actor, TriviaEvent $event, ?string $questionId, array $input): TriviaQuestion
     {
-        return DB::transaction(function () use ($actor, $event, $questionId, $input): TriviaQuestion {
-            $event = $this->lockDraft($actor, $event);
-            $question = $questionId === null
-                ? $event->questions()->make()
-                : $event->questions()->findOrFail($questionId);
-            $data = $this->validate($event, $input);
-            $multipleChoice = $data['answer_type'] === AnswerType::MultipleChoice->value;
+        $written = [];
 
-            $question->fill([
-                'prompt' => $data['prompt'],
-                'question_category_id' => $data['question_category_id'] ?? null,
-                'answer_type' => $data['answer_type'],
-                'exact_answer' => $multipleChoice ? null : $data['exact_answer'],
-                'correct_points' => $data['correct_points'] ?? null,
-                'incorrect_penalty' => $data['incorrect_penalty'] ?? null,
-                'time_limit_seconds' => $data['time_limit_seconds'] ?? null,
-            ]);
-            if (! $question->exists) {
-                $question->position = ((int) $event->questions()->max('position')) + 1;
-            }
-            $question->save();
+        try {
+            return DB::transaction(function () use ($actor, $event, $questionId, $input, &$written): TriviaQuestion {
+                $event = $this->lockDraft($actor, $event);
+                $question = $questionId === null
+                    ? $event->questions()->make()
+                    : $event->questions()->findOrFail($questionId);
+                $data = $this->validate($event, $input);
+                $multipleChoice = $data['answer_type'] === AnswerType::MultipleChoice->value;
+                $oldOptions = $question->exists ? $question->options()->get()->keyBy('id') : collect();
+                $prepared = $multipleChoice ? $this->prepareOptions($data, $oldOptions) : [];
+                $uploads = $data['question_images'] ?? [];
+                $imageCount = $question->exists ? $question->images()->count() : 0;
+                if ($imageCount + count($uploads) > QuestionMedia::MAX_PROMPT_IMAGES) {
+                    throw ValidationException::withMessages(['question_images' => 'A question can have at most eight images.']);
+                }
 
-            // Options are draft configuration, not historical answer records.
-            $question->options()->delete();
-            if ($multipleChoice) {
-                $position = 0;
-                foreach ($data['options'] as $index => $label) {
-                    if ($label === null || trim($label) === '') {
-                        continue;
-                    }
-                    $question->options()->create([
-                        'label' => $label,
-                        'is_correct' => $index === (int) $data['correct_option'],
+                $question->fill([
+                    'prompt' => $data['prompt'],
+                    'question_category_id' => $data['question_category_id'] ?? null,
+                    'answer_type' => $data['answer_type'],
+                    'exact_answer' => $multipleChoice ? null : $data['exact_answer'],
+                    'correct_points' => $data['correct_points'] ?? null,
+                    'incorrect_penalty' => $data['incorrect_penalty'] ?? null,
+                    'time_limit_seconds' => $data['time_limit_seconds'] ?? null,
+                ]);
+                if (! $question->exists) {
+                    $question->position = ((int) $event->questions()->max('position')) + 1;
+                }
+                $question->save();
+
+                $position = (int) $question->images()->reorder()->max('position');
+                foreach ($uploads as $upload) {
+                    $question->images()->create([
+                        ...QuestionMedia::store($upload, $written),
                         'position' => ++$position,
                     ]);
                 }
-            }
 
-            AuditLog::record('questions.question_saved', $actor, $event);
+                // Draft option rows may be replaced, but retained files are explicitly
+                // carried over from the scoped option IDs submitted by the editor.
+                $oldPaths = $oldOptions->pluck('image_path')->filter()->all();
+                $retainedPaths = [];
+                $question->options()->delete();
+                $position = 0;
+                foreach ($prepared as $index => $item) {
+                    $image = $item['upload'] instanceof UploadedFile
+                        ? QuestionMedia::store($item['upload'], $written)
+                        : $item['image'];
+                    if ($image !== null) {
+                        $retainedPaths[] = $image['path'];
+                    }
+                    $question->options()->create([
+                        'label' => $item['label'],
+                        'is_correct' => $index === (int) $data['correct_option'],
+                        'position' => ++$position,
+                        ...QuestionMedia::optionAttributes($image),
+                    ]);
+                }
 
-            return $question;
-        });
+                $obsolete = array_diff($oldPaths, $retainedPaths);
+                DB::afterCommit(fn () => QuestionMedia::remove($obsolete));
+                AuditLog::record('questions.question_saved', $actor, $event);
+
+                return $question;
+            });
+        } catch (Throwable $exception) {
+            QuestionMedia::remove($written);
+
+            throw $exception;
+        }
     }
 
     private function validate(TriviaEvent $event, array $input): array
@@ -127,6 +160,14 @@ final class ManageQuestions
             'options' => ['exclude_unless:answer_type,multiple_choice', 'required', 'array', 'list', 'min:2', 'max:8'],
             'options.*' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'string', 'max:1000'],
             'correct_option' => ['exclude_unless:answer_type,multiple_choice', 'required', 'integer', 'min:0', 'max:7'],
+            'option_ids' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'array:0,1,2,3,4,5,6,7'],
+            'option_ids.*' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'uuid', 'distinct'],
+            'option_images' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'array:0,1,2,3,4,5,6,7'],
+            'option_images.*' => ['exclude_unless:answer_type,multiple_choice', ...QuestionMedia::rules()],
+            'remove_option_images' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'array:0,1,2,3,4,5,6,7'],
+            'remove_option_images.*' => ['exclude_unless:answer_type,multiple_choice', 'boolean'],
+            'question_images' => ['nullable', 'array', 'list', 'max:8'],
+            'question_images.*' => QuestionMedia::rules(),
             'correct_points' => ['nullable', 'required_with:incorrect_penalty', 'integer', 'min:1', 'max:999999'],
             'incorrect_penalty' => ['nullable', 'required_with:correct_points', 'integer', 'min:2', 'max:1000000', 'gt:correct_points'],
             'time_limit_seconds' => ['nullable', 'integer', 'min:1', 'max:3600'],
@@ -135,30 +176,116 @@ final class ManageQuestions
         if (trim($data['prompt']) === '') {
             throw ValidationException::withMessages(['prompt' => 'Enter the question text.']);
         }
-
-        if ($data['answer_type'] === AnswerType::MultipleChoice->value) {
-            $labels = array_filter($data['options'], fn (?string $label): bool => $label !== null && trim($label) !== '');
-            if (count($labels) < 2) {
-                throw ValidationException::withMessages(['options' => 'Enter at least two answer options.']);
-            }
-            if (count(array_unique(array_map('trim', $labels))) !== count($labels)) {
-                throw ValidationException::withMessages(['options' => 'Text answer options must be distinct.']);
-            }
-            if (! array_key_exists((int) $data['correct_option'], $labels)) {
-                throw ValidationException::withMessages(['correct_option' => 'Select a nonempty answer option as correct.']);
-            }
-        } elseif (trim($data['exact_answer']) === '') {
+        if ($data['answer_type'] !== AnswerType::MultipleChoice->value && trim($data['exact_answer']) === '') {
             throw ValidationException::withMessages(['exact_answer' => 'Enter the exact answer.']);
         }
 
         return $data;
     }
 
+    private function prepareOptions(array $data, Collection $oldOptions): array
+    {
+        $prepared = [];
+        $seen = [];
+        $ids = $data['option_ids'] ?? [];
+        $uploads = $data['option_images'] ?? [];
+        $removals = $data['remove_option_images'] ?? [];
+        foreach ([$ids, $uploads, $removals] as $fields) {
+            if (array_diff_key($fields, $data['options']) !== []) {
+                throw ValidationException::withMessages(['options' => 'Image fields must refer to an answer option.']);
+            }
+        }
+        if ($oldOptions->contains(fn ($option) => $option->image_path !== null) && ! array_key_exists('option_ids', $data)) {
+            throw ValidationException::withMessages(['options' => 'Reload the editor to preserve existing option images.']);
+        }
+        foreach ($data['options'] as $index => $label) {
+            $label = trim($label ?? '');
+            $id = $ids[$index] ?? null;
+            $existing = $id === null ? null : $oldOptions->get($id);
+            if ($id !== null && $existing === null) {
+                throw ValidationException::withMessages(['options' => 'An answer option is no longer valid. Reload the question editor.']);
+            }
+
+            $upload = $uploads[$index] ?? null;
+            $remove = (bool) ($removals[$index] ?? false);
+            $image = null;
+            if ($existing?->image_path !== null && ! $remove && $upload === null) {
+                $image = [
+                    'path' => $existing->image_path,
+                    'mime' => $existing->image_mime,
+                    'size_bytes' => $existing->image_size_bytes,
+                    'sha256' => $existing->image_sha256,
+                ];
+            }
+            if ($label === '' && $image === null && $upload === null) {
+                continue;
+            }
+
+            $digest = $upload instanceof UploadedFile ? QuestionMedia::digest($upload) : ($image['sha256'] ?? null);
+            $key = serialize([$label, $digest]);
+            if (isset($seen[$key])) {
+                throw ValidationException::withMessages(['options' => 'Answer options must be distinct in text or image.']);
+            }
+            $seen[$key] = true;
+            $prepared[$index] = ['label' => $label === '' ? null : $label, 'image' => $image, 'upload' => $upload];
+        }
+
+        if (count($prepared) < 2) {
+            throw ValidationException::withMessages(['options' => 'Enter at least two text or image answer options.']);
+        }
+        if (! array_key_exists((int) $data['correct_option'], $prepared)) {
+            throw ValidationException::withMessages(['correct_option' => 'Select a nonempty answer option as correct.']);
+        }
+
+        return $prepared;
+    }
+
+    public function moveImage(User $actor, TriviaEvent $event, string $questionId, string $imageId, string $direction): void
+    {
+        DB::transaction(function () use ($actor, $event, $questionId, $imageId, $direction): void {
+            $event = $this->lockDraft($actor, $event);
+            $question = $event->questions()->findOrFail($questionId);
+            $image = $question->images()->findOrFail($imageId);
+            $direction = Validator::make(['direction' => $direction], ['direction' => ['required', Rule::in(['up', 'down'])]])->validate()['direction'];
+            $up = $direction === 'up';
+            $neighbor = $question->images()->reorder()
+                ->where('position', $up ? '<' : '>', $image->position)
+                ->orderBy('position', $up ? 'desc' : 'asc')->first();
+            if ($neighbor === null) {
+                return;
+            }
+            $position = $image->position;
+            $next = $neighbor->position;
+            $image->update(['position' => ((int) $question->images()->reorder()->max('position')) + 1]);
+            $neighbor->update(['position' => $position]);
+            $image->update(['position' => $next]);
+            AuditLog::record('questions.image_moved', $actor, $event);
+        });
+    }
+
+    public function deleteImage(User $actor, TriviaEvent $event, string $questionId, string $imageId): void
+    {
+        DB::transaction(function () use ($actor, $event, $questionId, $imageId): void {
+            $event = $this->lockDraft($actor, $event);
+            $image = $event->questions()->findOrFail($questionId)->images()->findOrFail($imageId);
+            $path = $image->path;
+            $image->delete();
+            DB::afterCommit(fn () => QuestionMedia::remove([$path]));
+            AuditLog::record('questions.image_deleted', $actor, $event);
+        });
+    }
+
     public function delete(User $actor, TriviaEvent $event, string $questionId): void
     {
         DB::transaction(function () use ($actor, $event, $questionId): void {
             $event = $this->lockDraft($actor, $event);
-            $event->questions()->findOrFail($questionId)->delete();
+            $question = $event->questions()->findOrFail($questionId);
+            $paths = [
+                ...$question->images()->pluck('path')->all(),
+                ...$question->options()->pluck('image_path')->filter()->all(),
+            ];
+            $question->delete();
+            DB::afterCommit(fn () => QuestionMedia::remove($paths));
             AuditLog::record('questions.question_deleted', $actor, $event);
         });
     }

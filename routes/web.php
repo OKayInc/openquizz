@@ -3,6 +3,7 @@
 use App\Http\Controllers\EventHostController;
 use App\Http\Controllers\EventQuestionCategoryController;
 use App\Http\Controllers\EventQuestionController;
+use App\Http\Controllers\EventQuestionMediaController;
 use App\Http\Controllers\EventSettingsController;
 use App\Http\Controllers\FoundationController;
 use App\Http\Controllers\SystemUserController;
@@ -36,6 +37,10 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function (): void
         Route::get('/questions/{question}/edit', [EventQuestionController::class, 'edit'])->whereUuid('question')->name('questions.edit');
         Route::patch('/questions/{question}', [EventQuestionController::class, 'update'])->whereUuid('question')->name('questions.update');
         Route::delete('/questions/{question}', [EventQuestionController::class, 'destroy'])->whereUuid('question')->name('questions.destroy');
+        Route::get('/questions/{question}/images/{image}', [EventQuestionMediaController::class, 'prompt'])->whereUuid(['question', 'image'])->name('questions.images.show');
+        Route::patch('/questions/{question}/images/{image}', [EventQuestionMediaController::class, 'move'])->whereUuid(['question', 'image'])->name('questions.images.move');
+        Route::delete('/questions/{question}/images/{image}', [EventQuestionMediaController::class, 'destroy'])->whereUuid(['question', 'image'])->name('questions.images.destroy');
+        Route::get('/questions/{question}/options/{option}/image', [EventQuestionMediaController::class, 'option'])->whereUuid(['question', 'option'])->name('questions.options.image');
         Route::post('/question-categories', [EventQuestionCategoryController::class, 'store'])->name('question-categories.store');
         Route::patch('/question-categories/{category}', [EventQuestionCategoryController::class, 'update'])->whereUuid('category')->name('question-categories.update');
         Route::delete('/question-categories/{category}', [EventQuestionCategoryController::class, 'destroy'])->whereUuid('category')->name('question-categories.destroy');
