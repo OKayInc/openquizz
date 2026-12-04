@@ -8,6 +8,7 @@ use App\Http\Controllers\EventQuestionMediaController;
 use App\Http\Controllers\EventQuestionReuseController;
 use App\Http\Controllers\EventSettingsController;
 use App\Http\Controllers\FoundationController;
+use App\Http\Controllers\ParticipantRegistrationController;
 use App\Http\Controllers\SystemUserController;
 use App\Http\Middleware\EnsureLocalDiagnostics;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,14 @@ Route::post('/_diagnostics/probe', [FoundationController::class, 'probe'])
     ->name('foundation.probe');
 
 require __DIR__.'/identity.php';
+
+Route::get('/join', [ParticipantRegistrationController::class, 'index'])->name('participants.index');
+Route::get('/join/{event}', [ParticipantRegistrationController::class, 'show'])->whereUuid('event')->name('participants.show');
+Route::get('/join/{event}/register', [ParticipantRegistrationController::class, 'form'])->middleware(['auth', 'auth.session'])->whereUuid('event')->name('participants.form');
+Route::middleware(['auth', 'auth.session', 'verified', 'throttle:8,1'])->group(function (): void {
+    Route::post('/join/{event}/register', [ParticipantRegistrationController::class, 'store'])->whereUuid('event')->name('participants.store');
+    Route::delete('/join/{event}/register', [ParticipantRegistrationController::class, 'destroy'])->whereUuid('event')->name('participants.destroy');
+});
 
 Route::middleware(['auth', 'auth.session', 'verified'])->group(function (): void {
     Route::get('/dashboard', [EventHostController::class, 'dashboard'])->name('dashboard');

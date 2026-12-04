@@ -16,6 +16,7 @@
             <span class="brand-mark" aria-hidden="true">T</span><span>Trivia System</span>
         </a>
         <nav class="d-flex flex-wrap align-items-center gap-3" aria-label="Account navigation">
+            <a href="{{ route('participants.index') }}">Find an event</a>
             @auth
                 <a class="btn btn-primary" href="{{ route('dashboard') }}">Dashboard</a>
                 <form method="POST" action="{{ route('logout') }}">@csrf <button class="btn btn-outline-secondary">Sign out</button></form>
@@ -31,7 +32,7 @@
                 <p class="eyebrow">SELF-HOSTED · OPEN SOURCE</p>
                 <h1>A fair game starts<br class="d-none d-md-block"> with a solid foundation.</h1>
                 <p class="lead mt-4">One trivia engine. A shared screen. Every player in the game.</p>
-                <p class="text-secondary mb-0">The M0 application is installed. M1 accounts and event host management are available. Live gameplay arrives in later milestones.</p>
+                <p class="text-secondary mb-0">Prepare trivia events or browse public events to register. Live gameplay arrives in later milestones.</p>
             </div>
             <div class="col-lg-4">
                 <div class="foundation-card">

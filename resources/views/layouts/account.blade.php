@@ -15,6 +15,7 @@
             <span class="brand-mark" aria-hidden="true">T</span><span>Trivia System</span>
         </a>
         <nav aria-label="Account navigation" class="d-flex flex-wrap align-items-center gap-3">
+            <a href="{{ route('participants.index') }}">Find an event</a>
             @auth
                 <a href="{{ route('dashboard') }}">Dashboard</a>
                 <a href="{{ route('account') }}">Account</a>

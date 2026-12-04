@@ -72,7 +72,7 @@ class AccountController extends Controller
     {
         $request->fulfill();
 
-        return redirect()->route('dashboard')->with('status', 'Email address verified.');
+        return redirect()->intended(route('dashboard'))->with('status', 'Email address verified.');
     }
 
     public function resendVerification(Request $request): RedirectResponse
