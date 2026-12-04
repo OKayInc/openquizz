@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\EventHostController;
+use App\Http\Controllers\EventPublicationController;
 use App\Http\Controllers\EventQuestionCategoryController;
 use App\Http\Controllers\EventQuestionController;
 use App\Http\Controllers\EventQuestionMediaController;
@@ -25,6 +26,9 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function (): void
     Route::patch('/events/{event}', [EventHostController::class, 'update'])->name('events.update')->whereUuid('event');
     Route::get('/events/{event}/settings', [EventSettingsController::class, 'edit'])->name('events.settings.edit')->whereUuid('event');
     Route::patch('/events/{event}/settings', [EventSettingsController::class, 'update'])->name('events.settings.update')->whereUuid('event');
+    Route::get('/events/{event}/publication', [EventPublicationController::class, 'review'])->whereUuid('event')->name('events.publication.review');
+    Route::patch('/events/{event}/publication', [EventPublicationController::class, 'change'])->whereUuid('event')->name('events.publication.change');
+    Route::get('/events/{event}/preview', [EventPublicationController::class, 'preview'])->whereUuid('event')->name('events.preview');
     Route::post('/events/{event}/invitations', [EventHostController::class, 'invite'])->middleware('throttle:10,1')->name('events.invite')->whereUuid('event');
     Route::delete('/events/{event}/invitations/{invitation}', [EventHostController::class, 'cancel'])->name('events.invitations.cancel')->whereUuid(['event', 'invitation']);
     Route::delete('/events/{event}/hosts/{host}', [EventHostController::class, 'remove'])->name('events.hosts.remove')->whereUuid(['event', 'host']);

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Events;
 
+use App\Domain\Billing\AdmissionPrice;
 use App\Domain\Identity\AuditLog;
 use App\Domain\Scoring\ScoreRules;
 use App\Models\TriviaEvent;
@@ -39,6 +40,10 @@ final class ConfigureEvent
                 : null;
             $event->visibility = $settings['visibility'];
             $event->payment_required = (bool) $settings['payment_required'];
+            $event->admission_price_minor = $event->payment_required && isset($settings['admission_price'])
+                ? AdmissionPrice::toMinor($settings['admission_price'])
+                : null;
+            $event->admission_currency = $event->payment_required ? ($settings['admission_currency'] ?? null) : null;
             $event->participation_mode = $settings['participation_mode'];
             $event->answer_mode = $settings['answer_mode'];
             $event->correct_points = $score->correctPoints;

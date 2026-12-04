@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Billing\AdmissionPrice;
 use App\Domain\Events\ConfigureEvent;
 use App\Domain\Events\EventState;
 use App\Domain\Events\EventVisibility;
@@ -33,6 +34,8 @@ class EventSettingsController extends Controller
             'scheduled_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'visibility' => ['required', Rule::enum(EventVisibility::class)],
             'payment_required' => ['required', 'boolean'],
+            'admission_price' => ['nullable', 'string', 'regex:/\A[0-9]{1,6}(?:\.[0-9]{1,2})?\z/', 'numeric', 'min:0.01', 'max:999999.99'],
+            'admission_currency' => ['nullable', Rule::in(AdmissionPrice::CURRENCIES)],
             'password_required' => ['required', 'boolean'],
             'password' => [
                 'nullable', 'string', 'min:8', 'max:72', 'prohibited_if:password_required,0',

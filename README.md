@@ -3,12 +3,12 @@
 A self-hosted, open-source trivia system built with Laravel, Blade, Bootstrap 5,
 ordinary JavaScript, Redis, and Laravel Echo/Reverb. MIT licensed.
 
-**Current milestone: M2 in progress — event configuration, question editor, media and reuse.** The M0 infrastructure is
+**Current milestone: M2 in progress — event preparation, preview and publication.** The M0 infrastructure is
 extended with verified accounts, owner provisioning, event-scoped co-host
 invitations, draft event management and four text-based question formats.
 Questions and answer options support private images, authorized copying and
-ordering. Participant registration
-and playable games are later milestones. No paid service is required.
+ordering. Draft events can be reviewed and published to scheduled status.
+Participant registration and playable games are later milestones. No paid service is required.
 See [M1 installation and acceptance](docs/M1.md) and [M2 progress](docs/M2.md).
 
 ## Requirements

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Billing\AdmissionPrice;
 use App\Domain\Billing\AdmissionRules;
 use App\Domain\Events\EventState;
 use App\Domain\Events\EventVisibility;
@@ -32,6 +33,8 @@ class TriviaEvent extends Model
             'scheduled_at' => 'immutable_datetime',
             'visibility' => EventVisibility::class,
             'payment_required' => 'boolean',
+            'admission_price_minor' => 'integer',
+            'published_at' => 'immutable_datetime',
             'participation_mode' => ParticipationMode::class,
             'answer_mode' => AnswerMode::class,
             'correct_points' => 'integer',
@@ -43,6 +46,11 @@ class TriviaEvent extends Model
     public function admissionRules(): AdmissionRules
     {
         return new AdmissionRules($this->payment_required, $this->password_hash !== null);
+    }
+
+    public function admissionPrice(): ?string
+    {
+        return $this->admission_price_minor === null ? null : AdmissionPrice::format($this->admission_price_minor);
     }
 
     public function scoreRules(): ScoreRules

@@ -18,6 +18,14 @@
     </section>
 @endif
 <section class="module-card mb-4">
+    <h2>Review and publication</h2>
+    <p>Check event readiness, preview questions and manage publication.</p>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" href="{{ route('events.publication.review', $event) }}">Review &amp; publish</a>
+        <a class="btn btn-outline-primary" href="{{ route('events.preview', $event) }}">Audience preview</a>
+    </div>
+</section>
+<section class="module-card mb-4">
     <h2>Questions</h2>
     <p>Manage the questions and categories for this event.</p>
     <a class="btn btn-primary" href="{{ route('events.questions.index', $event) }}">Question bank</a>
