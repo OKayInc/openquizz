@@ -6,6 +6,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -59,6 +60,28 @@ final class QuestionMedia
             'size_bytes' => $file->getSize(),
             'sha256' => self::digest($file),
         ];
+    }
+
+    public static function copyFile(string $source, string $mime, array &$written): string
+    {
+        $disk = Storage::disk(self::DISK);
+        if (! $disk->exists($source)) {
+            throw ValidationException::withMessages(['question_ids' => 'A selected question has a missing image. Restore or remove it before copying.']);
+        }
+
+        $extension = match ($mime) {
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            default => throw new RuntimeException('Unsupported stored image format.'),
+        };
+        $path = Str::uuid().'.'.$extension;
+        $written[] = $path;
+        if (! $disk->copy($source, $path)) {
+            throw new RuntimeException('Unable to copy question image.');
+        }
+
+        return $path;
     }
 
     public static function optionAttributes(?array $image): array

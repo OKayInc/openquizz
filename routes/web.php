@@ -4,6 +4,7 @@ use App\Http\Controllers\EventHostController;
 use App\Http\Controllers\EventQuestionCategoryController;
 use App\Http\Controllers\EventQuestionController;
 use App\Http\Controllers\EventQuestionMediaController;
+use App\Http\Controllers\EventQuestionReuseController;
 use App\Http\Controllers\EventSettingsController;
 use App\Http\Controllers\FoundationController;
 use App\Http\Controllers\SystemUserController;
@@ -34,6 +35,8 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function (): void
         Route::get('/questions', [EventQuestionController::class, 'index'])->name('questions.index');
         Route::get('/questions/create', [EventQuestionController::class, 'create'])->name('questions.create');
         Route::post('/questions', [EventQuestionController::class, 'store'])->name('questions.store');
+        Route::post('/questions/copy', [EventQuestionReuseController::class, 'copy'])->middleware('throttle:10,1')->name('questions.copy');
+        Route::patch('/questions/{question}/position', [EventQuestionReuseController::class, 'move'])->whereUuid('question')->name('questions.move');
         Route::get('/questions/{question}/edit', [EventQuestionController::class, 'edit'])->whereUuid('question')->name('questions.edit');
         Route::patch('/questions/{question}', [EventQuestionController::class, 'update'])->whereUuid('question')->name('questions.update');
         Route::delete('/questions/{question}', [EventQuestionController::class, 'destroy'])->whereUuid('question')->name('questions.destroy');
