@@ -31,7 +31,22 @@
                     <option value="0" @selected(! old('payment_required', $event->payment_required))>Free</option>
                     <option value="1" @selected(old('payment_required', $event->payment_required))>Payment required</option>
                 </select>
-                <div class="form-text">Prices and payment collection are deferred.</div>
+                <div class="form-text">Paid events need a positive price and currency before publication. Payment collection is not active yet.</div>
+            </div>
+            <div class="col-md-6">
+                <label for="admission_price" class="form-label">Admission price</label>
+                <input id="admission_price" name="admission_price" type="text" inputmode="decimal" class="form-control" maxlength="9" placeholder="15.00" value="{{ old('admission_price', $event->admissionPrice()) }}">
+                <div class="form-text">For paid events only. Use a decimal point and up to two decimal places.</div>
+            </div>
+            <div class="col-md-6">
+                <label for="admission_currency" class="form-label">Currency</label>
+                <select id="admission_currency" name="admission_currency" class="form-select">
+                    <option value="">Choose currency</option>
+                    @foreach (\App\Domain\Billing\AdmissionPrice::CURRENCIES as $currency)
+                        <option value="{{ $currency }}" @selected(old('admission_currency', $event->admission_currency ?? 'CAD') === $currency)>{{ $currency }}</option>
+                    @endforeach
+                </select>
+                <div class="form-text">Free events clear price and currency when saved.</div>
             </div>
             <div class="col-md-6">
                 <label for="password_required" class="form-label">Password protection</label>

@@ -11,9 +11,13 @@
 <section class="module-card mb-4">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <h2 class="h4 mb-0">Questions ({{ $questions->total() }})</h2>
-        @if ($draft)
-            <a href="{{ route('events.questions.create', $event) }}" class="btn btn-primary">Add question</a>
-        @endif
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('events.preview', $event) }}" class="btn btn-outline-primary">Audience preview</a>
+            <a href="{{ route('events.publication.review', $event) }}" class="btn btn-outline-primary">Review &amp; publish</a>
+            @if ($draft)
+                <a href="{{ route('events.questions.create', $event) }}" class="btn btn-primary">Add question</a>
+            @endif
+        </div>
     </div>
     @if ($questions->isNotEmpty() && $copyTargets->isNotEmpty())
         <form id="copy-selected-questions" method="POST" action="{{ route('events.questions.copy', $event) }}" class="border rounded p-3 mt-3">
