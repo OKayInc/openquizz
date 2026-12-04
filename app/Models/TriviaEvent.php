@@ -2,10 +2,16 @@
 
 namespace App\Models;
 
+use App\Domain\Billing\AdmissionRules;
 use App\Domain\Events\EventState;
+use App\Domain\Events\EventVisibility;
+use App\Domain\Gameplay\AnswerMode;
+use App\Domain\Participants\ParticipationMode;
+use App\Domain\Scoring\ScoreRules;
 use App\Models\Concerns\HasUuidPrimaryKey;
 use Database\Factories\TriviaEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['name'])]
+#[Hidden(['password_hash'])]
 class TriviaEvent extends Model
 {
     /** @use HasFactory<TriviaEventFactory> */
@@ -20,7 +27,27 @@ class TriviaEvent extends Model
 
     protected function casts(): array
     {
-        return ['state' => EventState::class];
+        return [
+            'state' => EventState::class,
+            'scheduled_at' => 'immutable_datetime',
+            'visibility' => EventVisibility::class,
+            'payment_required' => 'boolean',
+            'participation_mode' => ParticipationMode::class,
+            'answer_mode' => AnswerMode::class,
+            'correct_points' => 'integer',
+            'incorrect_penalty' => 'integer',
+            'question_time_limit_seconds' => 'integer',
+        ];
+    }
+
+    public function admissionRules(): AdmissionRules
+    {
+        return new AdmissionRules($this->payment_required, $this->password_hash !== null);
+    }
+
+    public function scoreRules(): ScoreRules
+    {
+        return new ScoreRules($this->correct_points, $this->incorrect_penalty);
     }
 
     public function creator(): BelongsTo

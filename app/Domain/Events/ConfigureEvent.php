@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Domain\Events;
+
+use App\Domain\Identity\AuditLog;
+use App\Domain\Scoring\ScoreRules;
+use App\Models\TriviaEvent;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+
+final class ConfigureEvent
+{
+    public function update(User $actor, TriviaEvent $event, array $settings): void
+    {
+        DB::transaction(function () use ($actor, $event, $settings): void {
+            $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
+            Gate::forUser($actor->fresh())->authorize('manage', $event);
+            abort_unless($event->state === EventState::Draft, 422);
+
+            $score = new ScoreRules((int) $settings['correct_points'], (int) $settings['incorrect_penalty']);
+            $password = $settings['password'] ?? null;
+            if ($settings['password_required']) {
+                if ($password !== null) {
+                    $event->password_hash = Hash::make($password);
+                } elseif ($event->password_hash === null) {
+                    throw ValidationException::withMessages(['password' => 'Set a password to enable password protection.']);
+                }
+            } else {
+                $event->password_hash = null;
+            }
+
+            $event->description = $settings['description'] ?? null;
+            $event->scheduled_at = isset($settings['scheduled_at'])
+                ? CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $settings['scheduled_at'], 'UTC')
+                : null;
+            $event->visibility = $settings['visibility'];
+            $event->payment_required = (bool) $settings['payment_required'];
+            $event->participation_mode = $settings['participation_mode'];
+            $event->answer_mode = $settings['answer_mode'];
+            $event->correct_points = $score->correctPoints;
+            $event->incorrect_penalty = $score->incorrectPenalty;
+            $event->question_time_limit_seconds = (int) $settings['question_time_limit_seconds'];
+            $event->save();
+            AuditLog::record('event.configured', $actor, $event);
+        });
+    }
+}

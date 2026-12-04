@@ -1,0 +1,85 @@
+@extends('layouts.account')
+@section('title', 'Configure '.$event->name)
+@section('content')
+<a href="{{ route('events.show', $event) }}">Back to event</a>
+<h1 class="h2 my-4">Configure {{ $event->name }}</h1>
+<p class="text-secondary">Draft configuration. Participant admission and live gameplay are not active yet.</p>
+<form method="POST" action="{{ route('events.settings.update', $event) }}">
+    @csrf
+    @method('PATCH')
+    <section class="module-card mb-4">
+        <h2 class="h4">Event details</h2>
+        <label for="description" class="form-label">Description</label>
+        <textarea id="description" name="description" class="form-control mb-3" rows="5" maxlength="10000">{{ old('description', $event->description) }}</textarea>
+        <label for="scheduled_at" class="form-label">Scheduled start (UTC)</label>
+        <input id="scheduled_at" type="datetime-local" name="scheduled_at" class="form-control" value="{{ old('scheduled_at', $event->scheduled_at?->utc()->format('Y-m-d\TH:i')) }}">
+        <div class="form-text">Enter the time in UTC. Scheduling does not automatically start an event.</div>
+    </section>
+    <section class="module-card mb-4">
+        <h2 class="h4">Admission</h2>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label for="visibility" class="form-label">Visibility</label>
+                <select id="visibility" name="visibility" class="form-select">
+                    <option value="public" @selected(old('visibility', $event->visibility->value) === 'public')>Public</option>
+                    <option value="invitation_only" @selected(old('visibility', $event->visibility->value) === 'invitation_only')>Invitation only</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="payment_required" class="form-label">Admission fee</label>
+                <select id="payment_required" name="payment_required" class="form-select">
+                    <option value="0" @selected(! old('payment_required', $event->payment_required))>Free</option>
+                    <option value="1" @selected(old('payment_required', $event->payment_required))>Payment required</option>
+                </select>
+                <div class="form-text">Prices and payment collection are deferred.</div>
+            </div>
+            <div class="col-md-6">
+                <label for="password_required" class="form-label">Password protection</label>
+                <select id="password_required" name="password_required" class="form-select">
+                    <option value="0" @selected(! old('password_required', $event->admissionRules()->passwordRequired))>Not required</option>
+                    <option value="1" @selected(old('password_required', $event->admissionRules()->passwordRequired))>Required</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="event-password" class="form-label">Event password</label>
+                <input id="event-password" type="password" name="password" class="form-control" autocomplete="new-password" minlength="8" maxlength="72">
+                <div class="form-text">{{ $event->admissionRules()->passwordRequired ? 'Leave blank to keep the current password, or disable protection to remove it.' : 'Enter a password when enabling protection.' }} Free and paid events may both be protected.</div>
+            </div>
+        </div>
+    </section>
+    <section class="module-card mb-4">
+        <h2 class="h4">Gameplay defaults</h2>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label for="participation_mode" class="form-label">Participants</label>
+                <select id="participation_mode" name="participation_mode" class="form-select">
+                    <option value="individual" @selected(old('participation_mode', $event->participation_mode->value) === 'individual')>Individuals</option>
+                    <option value="team" @selected(old('participation_mode', $event->participation_mode->value) === 'team')>Teams</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="answer_mode" class="form-label">Answer mode</label>
+                <select id="answer_mode" name="answer_mode" class="form-select">
+                    <option value="buzzer" @selected(old('answer_mode', $event->answer_mode->value) === 'buzzer')>Buzzer</option>
+                    <option value="direct" @selected(old('answer_mode', $event->answer_mode->value) === 'direct')>Direct answer</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label for="correct_points" class="form-label">Correct answer (+ points)</label>
+                <input id="correct_points" type="number" name="correct_points" class="form-control" min="1" max="999999" required value="{{ old('correct_points', $event->correct_points) }}">
+            </div>
+            <div class="col-md-4">
+                <label for="incorrect_penalty" class="form-label">Incorrect answer (points deducted)</label>
+                <input id="incorrect_penalty" type="number" name="incorrect_penalty" class="form-control" min="2" max="1000000" required value="{{ old('incorrect_penalty', $event->incorrect_penalty) }}">
+            </div>
+            <div class="col-md-4">
+                <label for="question_time_limit_seconds" class="form-label">Answer time limit (seconds)</label>
+                <input id="question_time_limit_seconds" type="number" name="question_time_limit_seconds" class="form-control" min="1" max="3600" required value="{{ old('question_time_limit_seconds', $event->question_time_limit_seconds) }}">
+            </div>
+        </div>
+        <div class="form-text mt-3">The incorrect-answer penalty must be greater than the correct-answer reward. Unanswered questions score zero.</div>
+    </section>
+    <button class="btn btn-primary" type="submit">Save settings</button>
+    <a class="btn btn-outline-secondary" href="{{ route('events.show', $event) }}">Back</a>
+</form>
+@endsection
