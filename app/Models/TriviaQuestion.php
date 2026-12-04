@@ -38,6 +38,11 @@ class TriviaQuestion extends Model
         return $this->belongsTo(QuestionCategory::class, 'question_category_id');
     }
 
+    public function images(): HasMany
+    {
+        return $this->hasMany(QuestionImage::class)->orderBy('position');
+    }
+
     public function options(): HasMany
     {
         return $this->hasMany(QuestionOption::class)->orderBy('position');

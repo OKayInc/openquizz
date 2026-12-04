@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Questions\QuestionMedia;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -24,7 +25,7 @@ class PurgeUsersCommand extends Command
     ];
 
     // Optional tables allow the command to run on an existing pre-M2 installation.
-    private const QUESTION_TABLES = ['question_options', 'trivia_questions', 'question_categories'];
+    private const QUESTION_TABLES = ['question_options', 'question_images', 'trivia_questions', 'question_categories'];
 
     public function handle(): int
     {
@@ -78,6 +79,14 @@ class PurgeUsersCommand extends Command
         }
 
         DB::transaction(function () use ($tables): void {
+            $paths = [];
+            if (Schema::hasTable('question_images')) {
+                $paths = DB::table('question_images')->pluck('path')->all();
+            }
+            if (Schema::hasTable('question_options') && Schema::hasColumn('question_options', 'image_path')) {
+                $paths = [...$paths, ...DB::table('question_options')->whereNotNull('image_path')->pluck('image_path')->all()];
+            }
+            DB::afterCommit(fn () => QuestionMedia::remove($paths));
             foreach ($tables as $table) {
                 DB::table($table)->delete();
             }

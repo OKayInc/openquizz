@@ -20,7 +20,7 @@
             <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
                 <div class="flex-grow-1">
                     <p class="fw-semibold text-break mb-1">{{ $question->position }}. {{ $question->prompt }}</p>
-                    <p class="small text-secondary mb-1">{{ str_replace('_', ' ', ucfirst($question->answer_type->value)) }} · {{ $question->category?->name ?? 'Uncategorized' }}</p>
+                    <p class="small text-secondary mb-1">{{ str_replace('_', ' ', ucfirst($question->answer_type->value)) }} · {{ $question->category?->name ?? 'Uncategorized' }} · {{ $question->images_count }} question image(s)</p>
                     <p class="small mb-0">
                         +{{ $question->correct_points ?? $event->correct_points }} / −{{ $question->incorrect_penalty ?? $event->incorrect_penalty }} points ·
                         {{ $question->time_limit_seconds ?? $event->question_time_limit_seconds }} seconds

@@ -18,7 +18,7 @@ class EventQuestionController extends Controller
 
         return view('events.questions.index', [
             'event' => $event,
-            'questions' => $event->questions()->with('category')->orderBy('position')->paginate(30),
+            'questions' => $event->questions()->with('category')->withCount('images')->orderBy('position')->paginate(30),
             'categories' => $event->questionCategories()->withCount('questions')->orderBy('name')->get(),
         ]);
     }
@@ -42,7 +42,7 @@ class EventQuestionController extends Controller
 
         return view('events.questions.form', [
             'event' => $event,
-            'question' => $event->questions()->with('options')->findOrFail($question),
+            'question' => $event->questions()->with(['options', 'images'])->findOrFail($question),
             'categories' => $event->questionCategories()->orderBy('name')->get(),
         ]);
     }
