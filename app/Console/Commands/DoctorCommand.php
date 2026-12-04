@@ -2,12 +2,14 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Questions\QuestionMedia;
 use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -16,7 +18,7 @@ class DoctorCommand extends Command
 {
     protected $signature = 'trivia:doctor';
 
-    protected $description = 'Check the M0 database, Redis, and infrastructure configuration';
+    protected $description = 'Check database, M2 media storage, Redis and Reverb configuration';
 
     public function handle(): int
     {
@@ -32,9 +34,49 @@ class DoctorCommand extends Command
         };
         $check('Database and migrations', function (): void {
             DB::select('select 1');
-            foreach (['users', 'trivia_events', 'event_hosts', 'failed_jobs', 'sessions'] as $table) {
+            foreach (['users', 'trivia_events', 'event_hosts', 'failed_jobs', 'sessions', 'host_invitations', 'audit_entries', 'question_categories', 'trivia_questions', 'question_options', 'question_images'] as $table) {
                 if (! Schema::hasTable($table)) {
                     throw new RuntimeException('Missing migration.');
+                }
+            }
+        });
+        $check('M2 schema', function (): void {
+            $columns = [
+                'trivia_events' => ['description', 'scheduled_at', 'visibility', 'payment_required', 'password_hash', 'participation_mode', 'answer_mode', 'correct_points', 'incorrect_penalty', 'question_time_limit_seconds', 'admission_price_minor', 'admission_currency', 'published_at'],
+                'trivia_questions' => ['id', 'trivia_event_id', 'question_category_id', 'prompt', 'answer_type', 'exact_answer', 'position', 'correct_points', 'incorrect_penalty', 'time_limit_seconds'],
+                'question_categories' => ['id', 'trivia_event_id', 'name', 'name_key'],
+                'question_options' => ['id', 'trivia_question_id', 'label', 'is_correct', 'position', 'image_path', 'image_mime', 'image_size_bytes', 'image_sha256'],
+                'question_images' => ['id', 'trivia_question_id', 'path', 'mime', 'size_bytes', 'sha256', 'position'],
+            ];
+            foreach ($columns as $table => $required) {
+                if (! Schema::hasColumns($table, $required)) {
+                    throw new RuntimeException('Missing M2 migration.');
+                }
+            }
+        });
+        $check('Private question media read/write/delete', function (): void {
+            if (config('filesystems.disks.'.QuestionMedia::DISK.'.driver') !== 'local'
+                || config('filesystems.disks.'.QuestionMedia::DISK.'.serve')
+                || config('filesystems.disks.'.QuestionMedia::DISK.'.visibility') !== 'private') {
+                throw new RuntimeException('Expected a private local media disk.');
+            }
+
+            $disk = Storage::disk(QuestionMedia::DISK);
+            $root = realpath($disk->path(''));
+            $public = realpath(public_path());
+            if ($root === false || $public === false || $root === $public || str_starts_with($root, $public.DIRECTORY_SEPARATOR)) {
+                throw new RuntimeException('Media storage must be outside the document root.');
+            }
+
+            $path = '.doctor-'.Str::uuid().'.tmp';
+            $payload = (string) Str::uuid();
+            try {
+                if (! $disk->put($path, $payload) || $disk->get($path) !== $payload) {
+                    throw new RuntimeException('Media storage round trip failed.');
+                }
+            } finally {
+                if ($disk->exists($path) && ! $disk->delete($path)) {
+                    throw new RuntimeException('Media probe cleanup failed.');
                 }
             }
         });
