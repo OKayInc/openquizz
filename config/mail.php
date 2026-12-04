@@ -102,7 +102,7 @@ return [
             'client' => [
                 'timeout' => 10,
             ],
-         ],
+        ],
 
     ],
 
