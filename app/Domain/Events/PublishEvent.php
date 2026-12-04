@@ -35,7 +35,7 @@ final readonly class PublishEvent
             }
 
             if ($next === EventState::Scheduled) {
-                $review = $this->readiness->inspect($event);
+                $review = $this->readiness->inspect($event, verifyHashes: true);
                 if ($review['issues'] !== []) {
                     throw ValidationException::withMessages(['publication' => $review['issues']]);
                 }

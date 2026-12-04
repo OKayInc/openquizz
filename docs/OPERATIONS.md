@@ -3,8 +3,8 @@
 ## Local checks
 
 `php artisan trivia:doctor` checks database connectivity, expected migration
-tables, Redis connectivity/cache round trips, Redis queue settings, and Reverb
-credentials. It returns a nonzero exit code on failure and does not print secrets.
+tables and M2 columns, private media storage read/write/delete, Redis
+connectivity/cache round trips, Redis queue settings, and Reverb credentials. It returns a nonzero exit code on failure and does not print secrets.
 It does **not** claim that a worker or browser subscriber is running. The local
 home-page check and `npm run smoke` verify that delivery separately.
 
@@ -15,6 +15,14 @@ unavailable even if the diagnostics environment flag is accidentally enabled.
 Without a valid CSRF token the web middleware can reject a request before the
 local-environment guard; it still cannot enqueue a probe. Workers also refuse
 old probe jobs after switching out of local mode.
+
+### M2 content audit
+
+Run php artisan trivia:audit-content as the site user during a quiet maintenance
+window. It is read-only and reports invalid scheduled events, missing/corrupted
+media (including SHA-256 mismatches), shared references, and orphan files.
+Incomplete drafts are not failures. Do not delete orphan files automatically:
+first take a consistent database/media backup and reconcile references.
 
 ## Native Linux deployment foundation
 
@@ -49,8 +57,8 @@ php artisan view:cache
 ```
 
 Build frontend assets before installing only production npm dependencies; Vite
-is a build-time dependency. Authentication and functional gameplay are still
-later milestones, so M0 should not be advertised as a playable public service.
+is a build-time dependency. Authentication and host event preparation are implemented. Participant admission
+and gameplay remain later milestones; do not advertise M2 as playable.
 
 Run these as your unprivileged application user under systemd or your existing
 process supervisor, from the application working directory:

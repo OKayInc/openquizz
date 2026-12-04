@@ -20,7 +20,7 @@ final class EventReadiness
      *
      * @return array{question_count: int, issues: list<string>}
      */
-    public function inspect(TriviaEvent $event): array
+    public function inspect(TriviaEvent $event, bool $verifyHashes = false): array
     {
         $issues = [];
         if (trim($event->name) === '') {
@@ -47,7 +47,7 @@ final class EventReadiness
         $count = 0;
         foreach ($event->questions()->with(['options', 'images', 'category'])->orderBy('position')->lazy(100) as $question) {
             $count++;
-            foreach ($this->questionIssues($event, $question) as $issue) {
+            foreach ($this->questionIssues($event, $question, $verifyHashes) as $issue) {
                 $issues[] = 'Question '.$count.': '.$issue;
             }
         }
@@ -58,7 +58,7 @@ final class EventReadiness
         return ['question_count' => $count, 'issues' => $issues];
     }
 
-    private function questionIssues(TriviaEvent $event, TriviaQuestion $question): array
+    private function questionIssues(TriviaEvent $event, TriviaQuestion $question, bool $verifyHashes): array
     {
         $issues = [];
         if (trim($question->prompt) === '') {
@@ -81,7 +81,7 @@ final class EventReadiness
             $issues[] = 'Too many question images.';
         }
         foreach ($question->images as $index => $image) {
-            if (! $this->validMedia($image->path, $image->mime, $image->size_bytes, $image->sha256)) {
+            if (! $this->validMedia($image->path, $image->mime, $image->size_bytes, $image->sha256, $verifyHashes)) {
                 $issues[] = 'Question image '.($index + 1).' is missing or invalid. Restore or remove it.';
             }
         }
@@ -110,7 +110,7 @@ final class EventReadiness
                 if ($label === '' && $option->image_path === null) {
                     $issues[] = 'Option '.($index + 1).' has neither text nor an image.';
                 }
-                if ($option->image_path !== null && ! $this->validMedia($option->image_path, $option->image_mime, $option->image_size_bytes, $option->image_sha256)) {
+                if ($option->image_path !== null && ! $this->validMedia($option->image_path, $option->image_mime, $option->image_size_bytes, $option->image_sha256, $verifyHashes)) {
                     $issues[] = 'Option '.($index + 1).' image is missing or invalid. Restore or remove it.';
                 }
                 $key = serialize([$label, $option->image_sha256]);
@@ -147,7 +147,7 @@ final class EventReadiness
         return $seconds !== null && $seconds >= 1 && $seconds <= 3600;
     }
 
-    private function validMedia(string $path, ?string $mime, ?int $bytes, ?string $digest): bool
+    private function validMedia(string $path, ?string $mime, ?int $bytes, ?string $digest, bool $verifyHash): bool
     {
         if (preg_match('/\A[0-9a-f-]{36}\.(?:jpg|png|webp)\z/', $path) !== 1
             || ! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)
@@ -159,7 +159,12 @@ final class EventReadiness
         try {
             $disk = Storage::disk(QuestionMedia::DISK);
 
-            return $disk->exists($path) && $disk->size($path) === $bytes;
+            if (! $disk->exists($path) || $disk->size($path) !== $bytes) {
+                return false;
+            }
+
+            // Verify actual bytes at publication, not on every review page load.
+            return ! $verifyHash || hash_equals($digest, hash('sha256', $disk->get($path)));
         } catch (Throwable $exception) {
             report($exception);
 

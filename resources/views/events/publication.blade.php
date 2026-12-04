@@ -13,13 +13,13 @@
         <dt class="col-sm-4">Scheduled start (UTC)</dt>
         <dd class="col-sm-8">{{ $event->scheduled_at?->utc()->format('Y-m-d H:i') ?? 'Not specified — manual start' }}</dd>
         <dt class="col-sm-4">Visibility</dt>
-        <dd class="col-sm-8">{{ str_replace('_', ' ', ucfirst($event->visibility->value)) }}</dd>
+        <dd class="col-sm-8">{{ str_replace('_', ' ', ucfirst((string) $event->getRawOriginal('visibility'))) }}</dd>
         <dt class="col-sm-4">Admission</dt>
         <dd class="col-sm-8">{{ $event->payment_required ? ($event->admissionPrice() === null || $event->admission_currency === null ? 'Paid — price or currency missing' : $event->admission_currency.' '.$event->admissionPrice()) : 'Free' }}</dd>
         <dt class="col-sm-4">Password protection</dt>
         <dd class="col-sm-8">{{ $event->admissionRules()->passwordRequired ? 'Required' : 'Not required' }}</dd>
         <dt class="col-sm-4">Participation / answer mode</dt>
-        <dd class="col-sm-8">{{ ucfirst($event->participation_mode->value) }} / {{ ucfirst($event->answer_mode->value) }}</dd>
+        <dd class="col-sm-8">{{ ucfirst((string) $event->getRawOriginal('participation_mode')) }} / {{ ucfirst((string) $event->getRawOriginal('answer_mode')) }}</dd>
         <dt class="col-sm-4">Default scoring</dt>
         <dd class="col-sm-8">+{{ $event->correct_points }} / −{{ $event->incorrect_penalty }} / 0</dd>
         <dt class="col-sm-4">Default time limit</dt>
