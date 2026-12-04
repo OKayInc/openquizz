@@ -23,6 +23,9 @@ class PurgeUsersCommand extends Command
         'users',
     ];
 
+    // Optional tables allow the command to run on an existing pre-M2 installation.
+    private const QUESTION_TABLES = ['question_options', 'trivia_questions', 'question_categories'];
+
     public function handle(): int
     {
         foreach (self::TABLES as $table) {
@@ -33,11 +36,13 @@ class PurgeUsersCommand extends Command
             }
         }
 
+        $tables = [...array_filter(self::QUESTION_TABLES, fn (string $table): bool => Schema::hasTable($table)), ...self::TABLES];
+
         $this->line('Environment: '.app()->environment());
         $this->line('Database: '.DB::connection()->getDatabaseName());
         $this->table(['Table', 'Records'], array_map(
             fn (string $table): array => [$table, DB::table($table)->count()],
-            self::TABLES,
+            $tables,
         ));
 
         if ($this->option('dry-run')) {
@@ -63,7 +68,7 @@ class PurgeUsersCommand extends Command
             }
         }
 
-        $this->warn('This includes all system owners and all events, not just regular users.');
+        $this->warn('This includes all system owners, events and questions, not just regular users.');
         $this->warn('Stop workers and back up the database before proceeding.');
 
         if (! $this->confirm('Permanently delete every listed record?', false)) {
@@ -72,13 +77,13 @@ class PurgeUsersCommand extends Command
             return self::FAILURE;
         }
 
-        DB::transaction(function (): void {
-            foreach (self::TABLES as $table) {
+        DB::transaction(function () use ($tables): void {
+            foreach ($tables as $table) {
                 DB::table($table)->delete();
             }
         });
 
-        $this->info('All accounts and dependent M1 records were deleted. Register and verify a new account, then run trivia:make-owner.');
+        $this->info('All accounts and dependent event records were deleted. Register and verify a new account, then run trivia:make-owner.');
 
         return self::SUCCESS;
     }

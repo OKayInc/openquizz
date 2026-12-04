@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\EventHostController;
+use App\Http\Controllers\EventQuestionCategoryController;
+use App\Http\Controllers\EventQuestionController;
 use App\Http\Controllers\EventSettingsController;
 use App\Http\Controllers\FoundationController;
 use App\Http\Controllers\SystemUserController;
@@ -26,6 +28,18 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function (): void
     Route::delete('/events/{event}/hosts/{host}', [EventHostController::class, 'remove'])->name('events.hosts.remove')->whereUuid(['event', 'host']);
     Route::post('/invitations/{invitation}/accept', [EventHostController::class, 'accept'])->name('invitations.accept')->whereUuid('invitation');
     Route::post('/invitations/{invitation}/decline', [EventHostController::class, 'decline'])->name('invitations.decline')->whereUuid('invitation');
+
+    Route::prefix('/events/{event}')->whereUuid('event')->name('events.')->group(function (): void {
+        Route::get('/questions', [EventQuestionController::class, 'index'])->name('questions.index');
+        Route::get('/questions/create', [EventQuestionController::class, 'create'])->name('questions.create');
+        Route::post('/questions', [EventQuestionController::class, 'store'])->name('questions.store');
+        Route::get('/questions/{question}/edit', [EventQuestionController::class, 'edit'])->whereUuid('question')->name('questions.edit');
+        Route::patch('/questions/{question}', [EventQuestionController::class, 'update'])->whereUuid('question')->name('questions.update');
+        Route::delete('/questions/{question}', [EventQuestionController::class, 'destroy'])->whereUuid('question')->name('questions.destroy');
+        Route::post('/question-categories', [EventQuestionCategoryController::class, 'store'])->name('question-categories.store');
+        Route::patch('/question-categories/{category}', [EventQuestionCategoryController::class, 'update'])->whereUuid('category')->name('question-categories.update');
+        Route::delete('/question-categories/{category}', [EventQuestionCategoryController::class, 'destroy'])->whereUuid('category')->name('question-categories.destroy');
+    });
 
     Route::middleware('can:access-system')->group(function (): void {
         Route::get('/system/users', [SystemUserController::class, 'index'])->name('system.users');

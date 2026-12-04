@@ -18,6 +18,11 @@
     </section>
 @endif
 <section class="module-card mb-4">
+    <h2>Questions</h2>
+    <p>Manage the questions and categories for this event.</p>
+    <a class="btn btn-primary" href="{{ route('events.questions.index', $event) }}">Question bank</a>
+</section>
+<section class="module-card mb-4">
     <h2>Active hosts</h2>
     @foreach ($event->hosts as $host)
         <div class="border-top d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
