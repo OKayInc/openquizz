@@ -14,7 +14,7 @@ class UuidPrimaryKeysTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_all_domain_keys_and_relationships_are_uuids(): void
+    public function test_new_domain_keys_are_uuid_v7_and_relationships_use_the_assigned_keys(): void
     {
         $owner = User::factory()->owner()->create();
         $target = User::factory()->create();
@@ -25,8 +25,7 @@ class UuidPrimaryKeysTest extends TestCase
 
         foreach ([$owner->id, $target->id, $event->id, $invitation->id] as $id) {
             $this->assertIsString($id);
-            $this->assertTrue(Str::isUuid($id));
-            $this->assertSame('4', $id[14]);
+            $this->assertTrue(Str::isUuid($id, 7));
         }
 
         $this->assertSame($owner->id, $event->fresh()->created_by);
@@ -35,7 +34,7 @@ class UuidPrimaryKeysTest extends TestCase
         $this->assertDatabaseHas('event_hosts', ['trivia_event_id' => $event->id, 'user_id' => $target->id]);
 
         $entry = DB::table('audit_entries')->where('action', 'host.accepted')->first();
-        $this->assertTrue(Str::isUuid($entry->id));
+        $this->assertTrue(Str::isUuid($entry->id, 7));
         $this->assertSame($target->id, $entry->actor_id);
         $this->assertSame($target->id, $entry->subject_user_id);
         $this->assertSame($event->id, $entry->trivia_event_id);

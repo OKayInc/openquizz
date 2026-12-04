@@ -8,8 +8,10 @@ foundation; do not claim it implements login or a playable game.
 - Identity/Events/Questions/Participants/Gameplay/Scoring/Billing are the module
   boundaries; keep domain rules independent of transports.
 - Host authority is explicitly scoped to each event. The owner flag is not mass assignable.
-- All application entity primary and foreign keys use UUID v4, not integer surrogate keys.
-  Use HasUuidPrimaryKey, uuid('id')->primary(), and foreignUuid(). Framework
+- Generate UUIDv7 primary keys for new application entities. Use HasUuidPrimaryKey
+  on models and Str::uuid7() for direct inserts. Foreign keys copy the referenced
+  ID. Accept existing UUIDv4 IDs in routes, relationships, and lookups.
+  Use uuid('id')->primary() and foreignUuid() in domain migrations. Framework
   infrastructure schemas are exempt where Laravel requires them.
 - Treat database state, server deadlines, exact answers, and participant score
   privacy as invariants. Read docs/GAMEPLAY.md before implementing gameplay.
