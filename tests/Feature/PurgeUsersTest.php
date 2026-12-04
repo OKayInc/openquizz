@@ -54,7 +54,7 @@ class PurgeUsersTest extends TestCase
         $this->assertDatabaseCount('jobs', 0);
         $newOwner = User::factory()->create();
         $this->assertNotSame($owner->id, $newOwner->id);
-        $this->assertFalse($newOwner->is_system_owner);
+        $this->assertFalse($newOwner->fresh()->is_system_owner);
     }
 
     public function test_production_purge_requires_maintenance_mode(): void
