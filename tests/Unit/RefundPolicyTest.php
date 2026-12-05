@@ -56,11 +56,11 @@ class RefundPolicyTest extends TestCase
     public function test_48_hour_cutoff_uses_elapsed_time_across_a_daylight_saving_change(): void
     {
         $event = $this->event();
-        $event->scheduled_at = '2027-03-15 16:00:00';
+        $event->scheduled_at = '2025-03-10 16:00:00';
 
-        $this->assertStringContainsString('2027-03-13 11:00 America/Toronto (UTC-05:00)', RefundPolicy::termsDescription($event, 'America/Toronto'));
-        $this->assertStringContainsString('2027-03-13 08:00 America/Vancouver (UTC-08:00)', RefundPolicy::termsDescription($event, 'America/Vancouver'));
-        $cutoff = CarbonImmutable::parse('2027-03-13 11:00:00', 'America/Toronto');
+        $this->assertStringContainsString('2025-03-08 11:00 America/Toronto (UTC-05:00)', RefundPolicy::termsDescription($event, 'America/Toronto'));
+        $this->assertStringContainsString('2025-03-08 08:00 America/Vancouver (UTC-08:00)', RefundPolicy::termsDescription($event, 'America/Vancouver'));
+        $cutoff = CarbonImmutable::parse('2025-03-08 11:00:00', 'America/Toronto');
         $this->assertSame(10000, RefundPolicy::basisPoints($event, $cutoff));
         $this->assertSame(7550, RefundPolicy::basisPoints($event, $cutoff->addSecond()));
     }
