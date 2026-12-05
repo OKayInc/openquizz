@@ -91,6 +91,39 @@ class ParticipantRegistrationTest extends TestCase
         $this->assertSame($userId, $audit->actor_id);
     }
 
+    public function test_hosts_and_system_owners_can_see_current_participants_for_the_selected_event(): void
+    {
+        $event = $this->scheduled();
+        $otherEvent = $this->scheduled();
+        $cohost = User::factory()->create();
+        $event->hosts()->attach($cohost->id);
+        $participant = User::factory()->create(['name' => 'First event participant']);
+        $otherParticipant = User::factory()->create(['name' => 'Second event participant']);
+
+        $this->actingAs($participant)->post(route('participants.store', $event))->assertRedirect();
+        $this->actingAs($otherParticipant)->post(route('participants.store', $otherEvent))->assertRedirect();
+
+        $hostUrl = route('events.show', $event);
+        $owner = User::factory()->owner()->create();
+        foreach ([$owner, $event->creator, $cohost] as $manager) {
+            $this->actingAs($manager)->get($hostUrl)->assertOk()
+                ->assertSeeText('Registered participants (1)')
+                ->assertSeeText($participant->name)
+                ->assertDontSeeText($participant->email)
+                ->assertDontSeeText($otherParticipant->name);
+        }
+
+        $this->actingAs($otherEvent->creator)->get($hostUrl)->assertForbidden();
+        $this->actingAs($participant)->get($hostUrl)->assertForbidden();
+        $this->get(route('participants.show', $event))->assertOk()->assertDontSeeText($participant->name);
+
+        $this->delete(route('participants.destroy', $event), ['confirm_withdrawal' => 1])->assertRedirect();
+        $this->actingAs($owner)->get($hostUrl)->assertOk()
+            ->assertSeeText('Registered participants (0)')
+            ->assertSeeText('No participants have registered yet.')
+            ->assertDontSeeText($participant->name);
+    }
+
     public function test_free_password_gate_is_required_and_secrets_are_not_flashed(): void
     {
         $event = $this->scheduled(['password_hash' => Hash::make('event-secret-password')]);

@@ -34,6 +34,31 @@
         <p class="mb-0 text-secondary">Public registration is unavailable for this event.</p>
     @endif
 </section>
+<section id="participants" class="module-card mb-4">
+    <h2>Registered participants ({{ $registrations->total() }})</h2>
+    @if ($registrations->isNotEmpty())
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr><th scope="col">Name</th><th scope="col">Registered (UTC)</th></tr>
+                </thead>
+                <tbody>
+                    @foreach ($registrations as $registration)
+                        <tr>
+                            <td class="text-break">{{ $registration->participant_name }}</td>
+                            <td>{{ $registration->created_at?->utc()->format('Y-m-d H:i') ?? '—' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        {{ $registrations->links() }}
+    @elseif ($registrations->total() > 0)
+        <a href="{{ $registrations->url(1) }}">View the first page of participants</a>
+    @else
+        <p class="mb-0 text-secondary">No participants have registered yet.</p>
+    @endif
+</section>
 <section class="module-card mb-4">
     <h2>Questions</h2>
     <p>Manage the questions and categories for this event.</p>

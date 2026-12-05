@@ -11,6 +11,7 @@ use App\Notifications\HostInvited;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
 
@@ -33,11 +34,20 @@ class EventHostController extends Controller
         return redirect()->route('events.show', $event)->with('status', 'Draft event created.');
     }
 
-    public function show(TriviaEvent $event): View
+    public function show(TriviaEvent $event): Response
     {
         Gate::authorize('manage', $event);
 
-        return view('events.show', ['event' => $event->load('hosts', 'invitations')]);
+        $registrations = $event->registrations()
+            ->join('users', 'users.id', '=', 'event_registrations.user_id')
+            ->orderBy('users.name')->orderBy('event_registrations.id')
+            ->paginate(20, ['event_registrations.id', 'event_registrations.created_at', 'users.name as participant_name'], 'participants_page')
+            ->fragment('participants');
+
+        return response()->view('events.show', [
+            'event' => $event->load('hosts', 'invitations'),
+            'registrations' => $registrations,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, TriviaEvent $event, ManageHosts $hosts): RedirectResponse
