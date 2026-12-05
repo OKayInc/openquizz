@@ -1,6 +1,7 @@
 @extends('layouts.account')
 @section('title', 'Deregister all participants')
 @section('content')
+@php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 <a href="{{ route('events.show', $event) }}#participants">Back to roster</a>
 <h1 class="h2 my-4">Deregister all participants</h1>
 <section class="module-card">
@@ -8,7 +9,10 @@
     @if ($preview['count'] > 0)
         <p>This will remove all {{ $preview['count'] }} {{ \Illuminate\Support\Str::plural('registration', $preview['count']) }} from this event.</p>
         @if ($event->payment_required)
-            <p>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event) }}</p>
+            @if ($event->scheduled_at)
+                <p><strong>Scheduled start</strong> @include('events.scheduled-start')</p>
+            @endif
+            <p>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event, $viewerTimezone) }}</p>
             <p>{{ \App\Domain\Billing\RefundPolicy::notice($event, $refundAsOf) }}</p>
         @endif
         <form method="POST" action="{{ route('events.registrations.clear', $event) }}">

@@ -163,7 +163,7 @@ class EventPublicationTest extends TestCase
         $this->assertSame([9999, 7550, 1234], array_column($stored['tiers'], 'bps'));
         $this->get(route('events.settings.edit', $event))->assertOk()->assertSeeText('Add cutoff')
             ->assertSee('value="99.99"', false)->assertSee('value="75.50"', false);
-        $this->get($review)->assertSeeText('Set a scheduled start in UTC');
+        $this->get($review)->assertSeeText('Set a scheduled start');
         $this->patch($publish, ['action' => 'publish'])->assertSessionHasErrors('publication');
 
         $payload['scheduled_at'] = '2027-01-20T18:00';

@@ -7,7 +7,6 @@ use App\Domain\Identity\AuditLog;
 use App\Domain\Scoring\ScoreRules;
 use App\Models\TriviaEvent;
 use App\Models\User;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
@@ -35,9 +34,9 @@ final class ConfigureEvent
             }
 
             $event->description = $settings['description'] ?? null;
-            $event->scheduled_at = isset($settings['scheduled_at'])
-                ? CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $settings['scheduled_at'], 'UTC')
-                : null;
+            $timezone = $settings['timezone'] ?? $event->timezone;
+            $event->scheduled_at = EventSchedule::resolveStart($event, $settings['scheduled_at'] ?? null, $timezone, $settings['scheduled_occurrence'] ?? null);
+            $event->timezone = $timezone;
             $event->visibility = $settings['visibility'];
             $event->payment_required = (bool) $settings['payment_required'];
             $event->admission_price_minor = $event->payment_required && isset($settings['admission_price'])

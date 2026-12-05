@@ -12,7 +12,7 @@
                min="0" max="100" step="0.01" value="{{ is_scalar($base) ? $base : '' }}">
         <div class="form-text">Refund this percentage of the admission fee paid after the last cutoff. With no cutoffs it applies at all times.</div>
     </div>
-    <p>For each cutoff, enter the percentage for deregistrations up to and including that time. If more than one cutoff is still ahead, the earliest one applies.</p>
+    <p>For each cutoff, enter the percentage for deregistrations up to and including that time. Cutoffs use elapsed time from the scheduled start. One day is always 24 hours, including when the clocks change. If more than one cutoff is still ahead, the earliest one applies.</p>
     <div data-refund-rows>
         @foreach ($rows as $row)
             @include('events.refund-tier', ['index' => $loop->index, 'row' => $row])

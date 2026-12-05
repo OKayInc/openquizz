@@ -12,6 +12,7 @@ use App\Http\Controllers\FoundationController;
 use App\Http\Controllers\ParticipantRegistrationController;
 use App\Http\Controllers\SystemUserController;
 use App\Http\Middleware\EnsureLocalDiagnostics;
+use App\Http\Middleware\RequireUserTimezone;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [FoundationController::class, 'index'])->name('home');
@@ -21,15 +22,15 @@ Route::post('/_diagnostics/probe', [FoundationController::class, 'probe'])
 
 require __DIR__.'/identity.php';
 
-Route::get('/join', [ParticipantRegistrationController::class, 'index'])->name('participants.index');
-Route::get('/join/{event}', [ParticipantRegistrationController::class, 'show'])->whereUuid('event')->name('participants.show');
-Route::get('/join/{event}/register', [ParticipantRegistrationController::class, 'form'])->middleware(['auth', 'auth.session'])->whereUuid('event')->name('participants.form');
-Route::middleware(['auth', 'auth.session', 'verified', 'throttle:8,1'])->group(function (): void {
+Route::get('/join', [ParticipantRegistrationController::class, 'index'])->middleware(RequireUserTimezone::class)->name('participants.index');
+Route::get('/join/{event}', [ParticipantRegistrationController::class, 'show'])->middleware(RequireUserTimezone::class)->whereUuid('event')->name('participants.show');
+Route::get('/join/{event}/register', [ParticipantRegistrationController::class, 'form'])->middleware(['auth', 'auth.session', RequireUserTimezone::class])->whereUuid('event')->name('participants.form');
+Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::class, 'throttle:8,1'])->group(function (): void {
     Route::post('/join/{event}/register', [ParticipantRegistrationController::class, 'store'])->whereUuid('event')->name('participants.store');
     Route::delete('/join/{event}/register', [ParticipantRegistrationController::class, 'destroy'])->whereUuid('event')->name('participants.destroy');
 });
 
-Route::middleware(['auth', 'auth.session', 'verified'])->group(function (): void {
+Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::class])->group(function (): void {
     Route::get('/dashboard', [EventHostController::class, 'dashboard'])->name('dashboard');
     Route::post('/events', [EventHostController::class, 'store'])->middleware('throttle:20,1')->name('events.store');
     Route::get('/events/{event}', [EventHostController::class, 'show'])->name('events.show')->whereUuid('event');

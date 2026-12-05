@@ -55,6 +55,9 @@ class DoctorCommand extends Command
             }
         });
         $check('M3 registration schema', function (): void {
+            if (! Schema::hasColumn('trivia_events', 'timezone') || ! Schema::hasColumn('users', 'timezone')) {
+                throw new RuntimeException('Missing time zone migration.');
+            }
             if (! Schema::hasColumns('event_registrations', ['id', 'trivia_event_id', 'user_id', 'created_at', 'updated_at'])) {
                 throw new RuntimeException('Missing M3 migration.');
             }

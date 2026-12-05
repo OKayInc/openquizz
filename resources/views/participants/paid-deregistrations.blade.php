@@ -6,7 +6,7 @@
                 <table class="table align-middle">
                     <thead>
                         <tr>
-                            <th scope="col">{{ $nameHeading }}</th><th scope="col">Deregistered (UTC)</th>
+                            <th scope="col">{{ $nameHeading }}</th><th scope="col">Deregistered</th>
                             <th scope="col">Refund rate</th><th scope="col">Refund status</th>
                         </tr>
                     </thead>
@@ -14,7 +14,7 @@
                         @foreach ($paidDeregistrations as $entry)
                             <tr>
                                 <td>{{ $entry->{$nameRelation}->name }}</td>
-                                <td>{{ $entry->created_at->utc()->format('Y-m-d H:i') }}</td>
+                                <td>{{ \App\Support\ViewerTime::format($entry->created_at, $viewerTimezone) }}</td>
                                 <td>{{ $entry->refund_basis_points === null ? 'Not specified' : \App\Domain\Billing\RefundPolicy::formatPercentage($entry->refund_basis_points) }}</td>
                                 <td>{{ \App\Domain\Billing\RefundPolicy::statusLabel($entry->refund_status) }}</td>
                             </tr>

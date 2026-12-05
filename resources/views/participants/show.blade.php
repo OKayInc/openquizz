@@ -1,6 +1,7 @@
 @extends('layouts.account')
 @section('title', $event->name)
 @section('content')
+@php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 <a href="{{ route('participants.index') }}">All public events</a>
 <h1 class="h2 my-4">{{ $event->name }}</h1>
 <section class="module-card">
@@ -8,15 +9,15 @@
         <p class="text-break" style="white-space: pre-wrap">{{ $event->description }}</p>
     @endif
     <dl>
-        <dt>Scheduled start</dt>
-        <dd>{{ $event->scheduled_at ? $event->scheduled_at->format('Y-m-d H:i').' UTC' : 'Time to be announced' }}</dd>
+        <dt>Scheduled start (your time)</dt>
+        <dd>@include('events.scheduled-start', ['showBothTimes' => true])</dd>
         <dt>Participation</dt>
         <dd>{{ ucfirst($event->participation_mode->value) }}</dd>
         <dt>Admission</dt>
         <dd>{{ $event->payment_required ? $event->admission_currency.' '.$event->admissionPrice() : 'Free' }}</dd>
         @if ($event->payment_required)
             <dt>Refund policy</dt>
-            <dd>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event) }}</dd>
+            <dd>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event, $viewerTimezone) }}</dd>
             <dt>Refund if you deregister now</dt>
             <dd>{{ \App\Domain\Billing\RefundPolicy::notice($event) }}</dd>
         @endif

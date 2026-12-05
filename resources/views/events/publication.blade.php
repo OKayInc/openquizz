@@ -1,6 +1,7 @@
 @extends('layouts.account')
 @section('title', 'Review · '.$event->name)
 @section('content')
+@php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 <a href="{{ route('events.show', $event) }}">Back to event</a>
 <h1 class="h2 my-4">Review &amp; publish · {{ $event->name }}</h1>
 <section class="module-card mb-4">
@@ -10,15 +11,15 @@
         <dd class="col-sm-8">{{ ucfirst($event->state->value) }}</dd>
         <dt class="col-sm-4">Questions</dt>
         <dd class="col-sm-8">{{ $review['question_count'] }}</dd>
-        <dt class="col-sm-4">Scheduled start (UTC)</dt>
-        <dd class="col-sm-8">{{ $event->scheduled_at?->utc()->format('Y-m-d H:i') ?? 'Not specified — manual start' }}</dd>
+        <dt class="col-sm-4">Scheduled start (event local time)</dt>
+        <dd class="col-sm-8">@include('events.scheduled-start', ['eventTimeFirst' => true, 'showBothTimes' => true, 'unscheduled' => 'Not specified — manual start'])</dd>
         <dt class="col-sm-4">Visibility</dt>
         <dd class="col-sm-8">{{ str_replace('_', ' ', ucfirst((string) $event->getRawOriginal('visibility'))) }}</dd>
         <dt class="col-sm-4">Admission</dt>
         <dd class="col-sm-8">{{ $event->payment_required ? ($event->admissionPrice() === null || $event->admission_currency === null ? 'Paid — price or currency missing' : $event->admission_currency.' '.$event->admissionPrice()) : 'Free' }}</dd>
         @if ($event->payment_required)
             <dt class="col-sm-4">Deregistration refund policy</dt>
-            <dd class="col-sm-8">{{ \App\Domain\Billing\RefundPolicy::termsDescription($event) }}</dd>
+            <dd class="col-sm-8">{{ \App\Domain\Billing\RefundPolicy::termsDescription($event, $viewerTimezone) }}</dd>
         @endif
         <dt class="col-sm-4">Password protection</dt>
         <dd class="col-sm-8">{{ $event->admissionRules()->passwordRequired ? 'Required' : 'Not required' }}</dd>
@@ -29,8 +30,8 @@
         <dt class="col-sm-4">Default time limit</dt>
         <dd class="col-sm-8">{{ $event->question_time_limit_seconds }} seconds</dd>
         @if ($event->published_at)
-            <dt class="col-sm-4">Last published (UTC)</dt>
-            <dd class="col-sm-8">{{ $event->published_at->utc()->format('Y-m-d H:i:s') }}</dd>
+            <dt class="col-sm-4">Last published</dt>
+            <dd class="col-sm-8">{{ \App\Support\ViewerTime::format($event->published_at, $viewerTimezone, true) }}</dd>
         @endif
     </dl>
     <div class="d-flex flex-wrap gap-2 mt-3">

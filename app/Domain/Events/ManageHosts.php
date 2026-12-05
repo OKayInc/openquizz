@@ -17,8 +17,12 @@ final class ManageHosts
         return DB::transaction(function () use ($actor, $name): TriviaEvent {
             $actor = User::query()->lockForUpdate()->findOrFail($actor->id);
             abort_unless($actor->mayCreateEvents(), 403);
+            if ($actor->timezone === null) {
+                throw ValidationException::withMessages(['timezone' => 'Choose your time zone before creating an event.']);
+            }
             $event = new TriviaEvent(['name' => $name]);
             $event->creator()->associate($actor);
+            $event->timezone = $actor->timezone;
             $event->state = EventState::Draft;
             $event->save();
             $event->hosts()->attach($actor);

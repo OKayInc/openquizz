@@ -1,6 +1,7 @@
 @extends('layouts.account')
 @section('title', 'Event registration')
 @section('content')
+@php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 @if ($publicEvent)
     <a href="{{ route('participants.show', $event) }}">Back to event</a>
 @else
@@ -8,6 +9,9 @@
 @endif
 <h1 class="h2 my-4">{{ $event->name }}</h1>
 <section class="module-card">
+    @if ($event->scheduled_at)
+        <p><strong>Scheduled start</strong> @include('events.scheduled-start')</p>
+    @endif
     @if ($conflictMessage !== null)
         <p class="alert alert-info">{{ $conflictMessage }}</p>
     @endif
@@ -22,7 +26,7 @@
             <input type="hidden" name="registration_id" value="{{ $registrationId }}">
             @if ($event->payment_required)
                 <input type="hidden" name="refund_quote" value="{{ \App\Domain\Billing\RefundPolicy::quote($event, $refundAsOf) }}">
-                <p>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event) }}</p>
+                <p>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event, $viewerTimezone) }}</p>
                 <p>{{ \App\Domain\Billing\RefundPolicy::notice($event, $refundAsOf) }}</p>
             @endif
             <div class="form-check mb-3">
