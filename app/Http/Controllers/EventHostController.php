@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Events\ManageHosts;
 use App\Domain\Identity\AccountRules;
+use App\Domain\Participants\ContestantEligibility;
 use App\Models\HostInvitation;
 use App\Models\TriviaEvent;
 use App\Models\User;
@@ -40,8 +41,12 @@ class EventHostController extends Controller
 
         $registrations = $event->registrations()
             ->join('users', 'users.id', '=', 'event_registrations.user_id')
+            ->leftJoinSub(ContestantEligibility::conflictingUsers($event)->select('users.id'), 'ineligible_users', 'ineligible_users.id', '=', 'event_registrations.user_id')
             ->orderBy('users.name')->orderBy('event_registrations.id')
-            ->paginate(20, ['event_registrations.id', 'event_registrations.created_at', 'users.name as participant_name'], 'participants_page')
+            ->paginate(20, [
+                'event_registrations.id', 'event_registrations.created_at',
+                'users.name as participant_name', 'ineligible_users.id as conflicting_user_id',
+            ], 'participants_page')
             ->fragment('participants');
 
         return response()->view('events.show', [

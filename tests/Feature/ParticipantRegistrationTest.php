@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Events\EventState;
 use App\Domain\Events\EventVisibility;
+use App\Domain\Events\ManageHosts;
 use App\Domain\Participants\ParticipationMode;
 use App\Models\TriviaEvent;
 use App\Models\User;
@@ -89,6 +90,81 @@ class ParticipantRegistrationTest extends TestCase
         $this->assertTrue(Str::isUuid($audit->id, 7));
         $this->assertSame($eventId, $audit->trivia_event_id);
         $this->assertSame($userId, $audit->actor_id);
+    }
+
+    public function test_event_creator_current_host_and_former_host_cannot_enroll_in_that_event(): void
+    {
+        $event = $this->scheduled();
+        $creator = $event->creator;
+        $currentHost = User::factory()->create();
+        $formerHost = User::factory()->create();
+        $event->hosts()->attach($currentHost->id);
+        $hosts = app(ManageHosts::class);
+        $invitation = $hosts->invite($creator, $event, $formerHost->email);
+        $hosts->respond($formerHost, $invitation, true);
+        $hosts->remove($creator, $event, $formerHost);
+
+        // A creator's identity survives removal of their host membership.
+        $event->hosts()->detach($creator->id);
+        foreach ([$creator, $currentHost, $formerHost] as $user) {
+            $this->actingAs($user)->get(route('participants.form', $event))->assertOk()
+                ->assertSeeText('compete')->assertDontSeeText('Register for event');
+            $this->post(route('participants.store', $event))->assertForbidden();
+        }
+
+        $this->assertDatabaseCount('event_registrations', 0);
+        $this->assertDatabaseMissing('audit_entries', ['action' => 'participant.registered']);
+    }
+
+    public function test_host_of_another_event_can_enroll_with_a_pending_invitation_to_host_the_selected_event(): void
+    {
+        $user = $this->scheduled()->creator;
+        $event = $this->scheduled();
+        app(ManageHosts::class)->invite($event->creator, $event, $user->email);
+
+        $this->actingAs($user)->get(route('participants.form', $event))->assertOk()
+            ->assertSeeText('Register for event');
+        $this->post(route('participants.store', $event))->assertRedirect(route('participants.form', $event));
+        $this->assertDatabaseHas('event_registrations', [
+            'trivia_event_id' => $event->id,
+            'user_id' => $user->id,
+        ]);
+    }
+
+    public function test_system_owner_can_compete_only_in_events_they_have_never_hosted(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $hosted = $this->scheduled(['created_by' => $owner->id]);
+        $other = $this->scheduled();
+
+        $this->actingAs($owner)->get(route('participants.show', $hosted))->assertOk()
+            ->assertSeeText('ineligible to compete')->assertDontSeeText('Continue to registration');
+        $this->post(route('participants.store', $hosted))->assertForbidden();
+        $this->assertDatabaseMissing('event_registrations', ['trivia_event_id' => $hosted->id, 'user_id' => $owner->id]);
+
+        $this->get(route('participants.show', $other))->assertOk()->assertSeeText('Continue to registration');
+        $this->post(route('participants.store', $other))->assertRedirect(route('participants.form', $other));
+        $this->assertDatabaseHas('event_registrations', ['trivia_event_id' => $other->id, 'user_id' => $owner->id]);
+    }
+
+    public function test_legacy_host_registration_is_flagged_and_can_be_withdrawn(): void
+    {
+        $event = $this->scheduled();
+        $user = User::factory()->create();
+        $this->actingAs($user)->post(route('participants.store', $event))->assertRedirect();
+        $registration = $event->registrations()->sole();
+        $event->hosts()->attach($user->id);
+
+        $this->actingAs($event->creator)->get(route('events.show', $event))->assertOk()
+            ->assertSeeText('Ineligible to compete');
+        $this->actingAs($user)->get(route('participants.form', $event))->assertOk()
+            ->assertSeeText('Withdraw registration')->assertDontSeeText('Register for event');
+        $this->post(route('participants.store', $event))->assertForbidden();
+        $this->assertDatabaseHas('event_registrations', ['id' => $registration->id]);
+        $this->delete(route('participants.destroy', $event), ['confirm_withdrawal' => 1])->assertRedirect();
+        $this->assertDatabaseMissing('event_registrations', ['id' => $registration->id]);
+        $this->actingAs($event->creator)->get(route('events.show', $event))->assertOk()
+            ->assertDontSeeText('Ineligible to compete');
     }
 
     public function test_hosts_and_system_owners_can_see_current_participants_for_the_selected_event(): void

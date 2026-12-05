@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Events\EventState;
 use App\Models\HostInvitation;
 use App\Models\TriviaEvent;
 use App\Models\User;
@@ -56,6 +57,33 @@ class HostManagementTest extends TestCase
         $this->delete(route('events.hosts.remove', [$shared, $b]))->assertRedirect();
         $this->actingAs($b)->get(route('events.show', $shared))->assertForbidden();
         $this->get(route('events.show', $private))->assertOk();
+    }
+
+    public function test_participant_must_withdraw_before_accepting_a_cohost_invitation_for_the_same_event(): void
+    {
+        Notification::fake();
+        $event = TriviaEvent::factory()->create(['state' => EventState::Scheduled, 'published_at' => now()]);
+        $otherEvent = TriviaEvent::factory()->create();
+        $player = User::factory()->create();
+
+        $this->actingAs($event->creator)->post(route('events.invite', $event), ['email' => $player->email])->assertRedirect();
+        $invitation = $event->invitations()->sole();
+        $this->actingAs($player)->post(route('participants.store', $event))->assertRedirect();
+        $this->post(route('invitations.accept', $invitation))->assertSessionHasErrors('invitation');
+        $this->assertTrue($invitation->fresh()->isPending());
+        $this->assertFalse($player->can('manage', $event));
+        $this->assertDatabaseHas('event_registrations', ['trivia_event_id' => $event->id, 'user_id' => $player->id]);
+
+        $this->actingAs($otherEvent->creator)->post(route('events.invite', $otherEvent), ['email' => $player->email])->assertRedirect();
+        $this->actingAs($player)->post(route('invitations.accept', $otherEvent->invitations()->sole()))->assertRedirect(route('events.show', $otherEvent));
+        $this->assertTrue($player->can('manage', $otherEvent));
+
+        $this->post(route('invitations.decline', $invitation))->assertRedirect(route('dashboard'));
+        $this->assertSame('declined', $invitation->fresh()->status);
+        $this->actingAs($event->creator)->post(route('events.invite', $event), ['email' => $player->email])->assertRedirect();
+        $this->actingAs($player)->delete(route('participants.destroy', $event), ['confirm_withdrawal' => 1])->assertRedirect();
+        $this->post(route('invitations.accept', $invitation))->assertRedirect(route('events.show', $event));
+        $this->assertTrue($player->can('manage', $event));
     }
 
     public function test_invitation_cannot_be_accepted_if_expired_cancelled_or_unverified(): void
