@@ -125,6 +125,20 @@ class ParticipantInvitationTest extends TestCase
         $this->assertFalse($event->hosts()->whereKey($owner->id)->exists());
     }
 
+    public function test_public_signup_fulfills_a_pending_invitation_and_withdrawal_keeps_it_consumed(): void
+    {
+        $event = $this->event(['visibility' => EventVisibility::Public]);
+        $user = User::factory()->create();
+        $invitation = $this->invite($event, $user->email);
+        $this->actingAs($user)->post(route('participants.store', $event))->assertRedirect(route('participants.form', $event));
+        $this->assertSame('accepted', $invitation->fresh()->status);
+        $this->delete(route('participants.destroy', $event), [
+            'confirm_withdrawal' => 1, 'registration_id' => $event->registrations()->sole()->id,
+        ])->assertRedirect();
+        $this->post($invitation->reviewUrl())->assertStatus(410);
+        $this->assertDatabaseCount('event_registrations', 0);
+    }
+
     public function test_signed_link_is_bound_to_recipient_and_expires_at_the_saved_deadline(): void
     {
         $this->freezeSecond();

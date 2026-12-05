@@ -50,7 +50,7 @@ final class ManageParticipantInvitations
             $invitation->inviter()->associate($actor);
             $invitation->email = $email;
             $invitation->status = 'pending';
-            $invitation->expires_at = now()->addDays(7)->startOfSecond();
+            $invitation->expires_at = now()->addDays(7);
             $invitation->save();
             AuditLog::record('participant.invited', $actor, $event, $recipient, $invitation->id);
 
@@ -75,11 +75,17 @@ final class ManageParticipantInvitations
 
     public function review(User $actor, ParticipantInvitation $invitation): TriviaEvent
     {
-        abort_unless($actor->hasVerifiedEmail() && AccountRules::email($actor->email) === $invitation->email, 403,
-            'Sign in with the verified email address that received this invitation.');
+        abort_unless(
+            $actor->hasVerifiedEmail() && AccountRules::email($actor->email) === $invitation->email,
+            403,
+            'Sign in with the verified email address that received this invitation.'
+        );
         $event = $invitation->event;
-        abort_unless($invitation->isPending() && self::supports($event) && $invitation->inviter?->can('manage', $event), 410,
-            'This invitation is no longer available. Check your registrations or ask the event host for a new invitation.');
+        abort_unless(
+            $invitation->isPending() && self::supports($event) && $invitation->inviter?->can('manage', $event),
+            410,
+            'This invitation is no longer available. Check your registrations or ask the event host for a new invitation.'
+        );
         abort_if(ContestantEligibility::hasConflict($actor, $event), 403, ContestantEligibility::CONFLICT_MESSAGE);
 
         return $event;
