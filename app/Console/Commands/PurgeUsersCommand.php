@@ -11,7 +11,7 @@ class PurgeUsersCommand extends Command
 {
     protected $signature = 'trivia:purge-users {--dry-run : Report affected records without deleting anything}';
 
-    protected $description = 'Permanently purge all users, events, host invitations, audit records and sessions';
+    protected $description = 'Permanently purge all users, events, invitations, audit records and sessions';
 
     // This order works with the original integer schema and the UUID schema.
     private const TABLES = [
@@ -25,7 +25,7 @@ class PurgeUsersCommand extends Command
     ];
 
     // Optional tables allow the command to run on an existing pre-M2/M3 installation.
-    private const OPTIONAL_TABLES = ['event_deregistrations', 'event_registrations', 'question_options', 'question_images', 'trivia_questions', 'question_categories'];
+    private const OPTIONAL_TABLES = ['participant_invitations', 'event_deregistrations', 'event_registrations', 'question_options', 'question_images', 'trivia_questions', 'question_categories'];
 
     public function handle(): int
     {

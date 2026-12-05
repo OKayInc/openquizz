@@ -96,4 +96,9 @@ class TriviaEvent extends Model
     {
         return $this->hasMany(HostInvitation::class);
     }
+
+    public function participantInvitations(): HasMany
+    {
+        return $this->hasMany(ParticipantInvitation::class);
+    }
 }

@@ -47,6 +47,9 @@ final readonly class PublishEvent
                 $event->published_at = null;
             }
 
+            if ($event->state === EventState::Scheduled) {
+                $event->participantInvitations()->where('status', 'pending')->update(['status' => 'revoked']);
+            }
             $event->state = $next;
             $event->save();
             AuditLog::record(match ($action) {

@@ -73,6 +73,8 @@ class EventHostController extends Controller
 
         return response()->view('events.show', [
             'event' => $event->load('hosts', 'invitations'),
+            'participantInvitations' => $event->participantInvitations()->latest()->orderByDesc('id')
+                ->paginate(20, ['id', 'email', 'status', 'expires_at'], 'participant_invitations_page')->fragment('participant-invitations'),
             'refundAsOf' => now()->toImmutable(),
             'registrations' => $registrations,
             'paidDeregistrations' => $paidDeregistrations,
