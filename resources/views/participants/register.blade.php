@@ -1,6 +1,7 @@
 @extends('layouts.account')
 @section('title', 'Event registration')
 @section('content')
+@php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 @if ($publicEvent)
     <a href="{{ route('participants.show', $event) }}">Back to event</a>
 @else
@@ -25,7 +26,7 @@
             <input type="hidden" name="registration_id" value="{{ $registrationId }}">
             @if ($event->payment_required)
                 <input type="hidden" name="refund_quote" value="{{ \App\Domain\Billing\RefundPolicy::quote($event, $refundAsOf) }}">
-                <p>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event) }}</p>
+                <p>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event, $viewerTimezone) }}</p>
                 <p>{{ \App\Domain\Billing\RefundPolicy::notice($event, $refundAsOf) }}</p>
             @endif
             <div class="form-check mb-3">

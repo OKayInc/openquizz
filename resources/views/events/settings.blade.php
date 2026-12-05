@@ -1,6 +1,13 @@
 @extends('layouts.account')
 @section('title', 'Configure '.$event->name)
 @section('content')
+@php
+    $viewerTimezone = \App\Support\ViewerTime::zone(request());
+    $eventTimezone = $event->timezone ?? 'UTC';
+    $savedStart = $event->scheduled_at?->setTimezone($eventTimezone)->format('Y-m-d\TH:i');
+    $startInput = old('scheduled_at', $savedStart);
+    $occurrence = old('scheduled_occurrence');
+@endphp
 <a href="{{ route('events.show', $event) }}">Back to event</a>
 <h1 class="h2 my-4">Configure {{ $event->name }}</h1>
 <p class="text-secondary">Draft configuration. Participant admission and live gameplay are not active yet.</p>
@@ -17,26 +24,26 @@
                 <select id="timezone" name="timezone" class="form-select" required>
                     <option value="">Choose a time zone</option>
                     @foreach ($timezones as $timezone)
-                        <option value="{{ $timezone }}" @selected(old('timezone', $event->timezone ?? 'UTC') === $timezone)>{{ $timezone }}</option>
+                        <option value="{{ $timezone }}" @selected(old('timezone', $eventTimezone) === $timezone)>{{ $timezone }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="col-md-6">
                 <label for="scheduled_at" class="form-label">Scheduled start (event local time)</label>
-                <input id="scheduled_at" type="datetime-local" name="scheduled_at" class="form-control" aria-describedby="start-help" value="{{ old('scheduled_at', $event->localScheduledStart()?->format('Y-m-d\TH:i')) }}">
-                <div id="start-help" class="form-text">Enter the date and time in the selected zone. Changing the zone interprets the time shown in the new zone. The host starts the game manually.</div>
+                <input id="scheduled_at" type="datetime-local" name="scheduled_at" class="form-control" aria-describedby="start-help" value="{{ is_string($startInput) ? $startInput : '' }}">
+                <div id="start-help" class="form-text">Enter the date and time in the selected event time zone. Changing the zone interprets the time shown in the new zone. The host starts the game manually.</div>
             </div>
         </div>
-        <details class="mt-3" @if ($errors->has('scheduled_occurrence') || old('scheduled_occurrence')) open @endif>
+        <details class="mt-3" @if ($errors->has('scheduled_occurrence') || $occurrence) open @endif>
             <summary>When the clock repeats the start time</summary>
             @if ($event->scheduled_at)
-                <p class="mt-2 mb-0"><strong>Currently saved start</strong> @include('events.scheduled-start')</p>
+                <p class="mt-2 mb-0"><strong>Currently saved start</strong> @include('events.scheduled-start', ['eventTimeFirst' => true])</p>
             @endif
             <label for="scheduled_occurrence" class="form-label mt-2">Which occurrence?</label>
             <select id="scheduled_occurrence" name="scheduled_occurrence" class="form-select">
                 <option value="">Choose if needed</option>
-                <option value="first" @selected(old('scheduled_occurrence') === 'first')>First occurrence (earlier)</option>
-                <option value="second" @selected(old('scheduled_occurrence') === 'second')>Second occurrence (later)</option>
+                <option value="first" @selected($occurrence === 'first')>First occurrence (earlier)</option>
+                <option value="second" @selected($occurrence === 'second')>Second occurrence (later)</option>
             </select>
         </details>
     </section>

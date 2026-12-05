@@ -1,8 +1,9 @@
 @extends('layouts.account')
 @section('title', 'Find an event')
 @section('content')
+@php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 <h1 class="h2 mb-4">Find a trivia event</h1>
-<p class="text-secondary">Start times are shown in each event’s time zone.</p>
+<p class="text-secondary">Start times are shown in <strong>{{ $viewerTimezone }}</strong>.</p>
 <div class="d-grid gap-3">
     @forelse ($events as $event)
         <section class="module-card">

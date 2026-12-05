@@ -1,6 +1,7 @@
 @extends('layouts.account')
 @section('title', 'Dashboard')
 @section('content')
+@php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 <h1 class="h2 mb-4">Dashboard</h1>
 <p>Welcome, {{ auth()->user()->name }}.</p>
 <section id="my-registrations" class="module-card mb-4">
@@ -21,7 +22,7 @@
         @foreach ($invitations as $invitation)
             <div class="border-top py-3">
                 <h3>{{ $invitation->event->name }}</h3>
-                <p class="small text-secondary">Expires {{ $invitation->expires_at->utc()->format('Y-m-d H:i:s') }} UTC</p>
+                <p class="small text-secondary">Expires {{ \App\Support\ViewerTime::format($invitation->expires_at, $viewerTimezone, true) }}</p>
                 <div class="d-flex gap-2">
                     <form method="POST" action="{{ route('invitations.accept', $invitation) }}">
                         @csrf

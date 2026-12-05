@@ -18,6 +18,9 @@
                 <input id="profile-password" name="current_password" type="password" class="form-control mb-3" required autocomplete="current-password">
                 <button class="btn btn-primary" type="submit">Save profile</button>
             </form>
+            <h2 class="mt-4">Your time zone</h2>
+            <p>{{ auth()->user()->timezone ?? 'Choose a time zone to view event times.' }}</p>
+            <a href="{{ route('timezone.edit') }}" class="btn btn-outline-secondary">Choose time zone</a>
         </div>
     </div>
     <div class="col-lg-6">

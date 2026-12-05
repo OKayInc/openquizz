@@ -3,6 +3,7 @@
 namespace App\Domain\Billing;
 
 use App\Models\TriviaEvent;
+use App\Support\ViewerTime;
 use Carbon\CarbonInterface;
 
 enum RefundPolicy: string
@@ -101,7 +102,7 @@ enum RefundPolicy: string
         return rtrim(rtrim(number_format($bps / 100, 2, '.', ''), '0'), '.').'%';
     }
 
-    public static function termsDescription(TriviaEvent $event): string
+    public static function termsDescription(TriviaEvent $event, string $timezone = 'UTC'): string
     {
         if (! $event->payment_required) {
             return 'Free admission.';
@@ -121,13 +122,13 @@ enum RefundPolicy: string
             return 'The refund rate is '.self::formatPercentage($terms['base_bps']).' at any time.';
         }
 
-        $start = $event->localScheduledStart();
+        $start = $event->scheduled_at?->utc();
         $parts = [];
         foreach ($terms['tiers'] as $tier) {
             $cutoff = self::cutoffLabel($tier['cutoff_minutes']);
             if ($start !== null) {
-                $deadline = $start->utc()->subMinutes($tier['cutoff_minutes'])->setTimezone($start->getTimezone());
-                $cutoff .= ' — '.$deadline->format('Y-m-d H:i e').' (UTC'.$deadline->format('P').')';
+                $deadline = $start->subMinutes($tier['cutoff_minutes']);
+                $cutoff .= ' — '.ViewerTime::format($deadline, $timezone);
             }
             $parts[] = ($parts === [] ? '' : 'Then ').self::formatPercentage($tier['bps']).' through '.$cutoff.'.';
         }

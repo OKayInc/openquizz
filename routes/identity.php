@@ -3,6 +3,11 @@
 use App\Http\Controllers\AccountController;
 use Illuminate\Support\Facades\Route;
 
+Route::middleware('auth.session')->group(function (): void {
+    Route::view('/timezone', 'identity.timezone')->name('timezone.edit');
+    Route::put('/timezone', [AccountController::class, 'updateTimezone'])->middleware('throttle:20,1')->name('timezone.update');
+});
+
 Route::middleware('guest')->group(function (): void {
     Route::view('/register', 'identity.register')->name('register');
     Route::post('/register', [AccountController::class, 'register'])->middleware('throttle:5,1')->name('register.store');

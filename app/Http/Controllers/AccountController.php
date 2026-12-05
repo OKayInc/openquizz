@@ -25,6 +25,7 @@ class AccountController extends Controller
         $input = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'timezone' => ['required', 'string', 'timezone'],
             'password' => AccountRules::password(),
         ]);
 
@@ -146,6 +147,25 @@ class AccountController extends Controller
         }
 
         return back()->with('status', 'Profile updated.');
+    }
+
+    public function updateTimezone(Request $request): RedirectResponse
+    {
+        $timezone = $request->validate(['timezone' => ['required', 'string', 'timezone']])['timezone'];
+        $user = $request->user();
+        if ($user === null) {
+            $request->session()->put('viewer_timezone', $timezone);
+        } else {
+            DB::transaction(function () use ($user, $timezone): void {
+                $user->timezone = $timezone;
+                $user->save();
+                AuditLog::record('account.timezone_updated', $user, subject: $user);
+            });
+        }
+
+        $destination = $request->session()->pull('timezone.return_to') ?? route($user === null ? 'participants.index' : 'dashboard');
+
+        return redirect($destination)->with('status', 'Time zone saved.');
     }
 
     public function updatePassword(Request $request): RedirectResponse

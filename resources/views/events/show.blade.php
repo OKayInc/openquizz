@@ -1,11 +1,12 @@
 @extends('layouts.account')
 @section('title', $event->name)
 @section('content')
+@php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 <a href="{{ route('dashboard') }}">Back to dashboard</a>
 <h1 class="h2 my-4">{{ $event->name }}</h1>
 <p>Status: {{ ucfirst($event->state->value) }}</p>
 @if ($event->scheduled_at)
-    <p><strong>Scheduled start</strong> @include('events.scheduled-start')</p>
+    <p><strong>Scheduled start (event local time)</strong> @include('events.scheduled-start', ['eventTimeFirst' => true, 'showBothTimes' => true])</p>
 @endif
 @if ($event->state === \App\Domain\Events\EventState::Draft)
     <section class="module-card mb-4">
@@ -43,14 +44,14 @@
     @if ($registrations->isNotEmpty())
         @if ($canDeregister && $event->payment_required)
             @php($refundQuote = \App\Domain\Billing\RefundPolicy::quote($event, $refundAsOf))
-            <p>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event) }}</p>
+            <p>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event, $viewerTimezone) }}</p>
             <p>{{ \App\Domain\Billing\RefundPolicy::notice($event, $refundAsOf) }}</p>
         @endif
         <div class="table-responsive">
             <table class="table align-middle">
                 <thead>
                     <tr>
-                        <th scope="col">Name</th><th scope="col">Registered (UTC)</th>
+                        <th scope="col">Name</th><th scope="col">Registered</th>
                         @if ($canDeregister)<th scope="col">Action</th>@endif
                     </tr>
                 </thead>
@@ -63,7 +64,7 @@
                                     <span class="badge text-bg-secondary">Ineligible to compete</span>
                                 @endif
                             </td>
-                            <td>{{ $registration->created_at?->utc()->format('Y-m-d H:i') ?? '—' }}</td>
+                            <td>{{ $registration->created_at ? \App\Support\ViewerTime::format($registration->created_at, $viewerTimezone) : '—' }}</td>
                             @if ($canDeregister)
                                 <td>
                                     <details>

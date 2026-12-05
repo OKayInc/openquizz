@@ -32,6 +32,19 @@ class ParticipantRegistrationTest extends TestCase
         ], $attributes))->refresh();
     }
 
+    public function test_guest_uses_utc_until_selecting_a_display_zone_and_a_signed_in_account_uses_its_own_zone(): void
+    {
+        $event = $this->scheduled(['scheduled_at' => '2027-07-16 00:30:00']);
+        $detail = route('participants.show', $event);
+        $this->get($detail)->assertOk()->assertSeeText('2027-07-16 00:30 UTC')->assertSee(route('timezone.edit'));
+        $this->put(route('timezone.update'), ['timezone' => 'America/Vancouver'])
+            ->assertSessionHasNoErrors()->assertSessionHas('viewer_timezone', 'America/Vancouver');
+        $this->get(route('participants.index'))->assertOk()->assertSeeText('2027-07-15 17:30 America/Vancouver (UTC-07:00)');
+        $this->get($detail)->assertOk()->assertSeeText('2027-07-15 17:30 America/Vancouver (UTC-07:00)');
+        $this->actingAs(User::factory()->create(['timezone' => 'America/Toronto']))->get($detail)
+            ->assertOk()->assertSeeText('2027-07-15 20:30 America/Toronto (UTC-04:00)');
+    }
+
     public function test_public_listing_and_event_details_exclude_private_and_unpublished_events(): void
     {
         $public = $this->scheduled(['name' => 'Public trivia']);

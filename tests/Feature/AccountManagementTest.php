@@ -21,6 +21,7 @@ class AccountManagementTest extends TestCase
         $this->post('/register', [
             'name' => 'Player',
             'email' => 'PLAYER@example.test',
+            'timezone' => 'America/Toronto',
             'password' => 'a-long-password',
             'password_confirmation' => 'a-long-password',
             'is_system_owner' => true,
@@ -28,6 +29,7 @@ class AccountManagementTest extends TestCase
         ])->assertRedirect(route('verification.notice'));
         $user = User::where('email', 'player@example.test')->firstOrFail();
         $this->assertAuthenticatedAs($user);
+        $this->assertSame('America/Toronto', $user->timezone);
         $this->assertFalse($user->is_system_owner);
         $this->assertFalse($user->can_create_events);
         Notification::assertSentTo($user, VerifyEmail::class);
@@ -37,6 +39,42 @@ class AccountManagementTest extends TestCase
             'hash' => sha1($user->email),
         ]))->assertRedirect(route('dashboard'));
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
+    }
+
+    public function test_registration_requires_a_valid_timezone(): void
+    {
+        $credentials = [
+            'name' => 'Player',
+            'email' => 'player@example.test',
+            'password' => 'a-long-password',
+            'password_confirmation' => 'a-long-password',
+        ];
+        $this->post(route('register.store'), $credentials)->assertSessionHasErrors('timezone');
+        $this->post(route('register.store'), $credentials + ['timezone' => 'Unknown/Zone'])->assertSessionHasErrors('timezone');
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_existing_account_must_set_its_own_timezone_then_can_resume_the_original_page(): void
+    {
+        $this->withoutVite();
+        $user = User::factory()->create(['timezone' => null]);
+        $this->withSession(['viewer_timezone' => 'America/Vancouver'])->actingAs($user)
+            ->get(route('participants.index'))->assertRedirect(route('timezone.edit'));
+        $this->get(route('timezone.edit'))->assertOk()->assertSee('America/Toronto');
+        $this->put(route('timezone.update'), ['timezone' => 'Unknown/Zone'])->assertSessionHasErrors('timezone');
+        $this->assertNull($user->fresh()->timezone);
+        $this->put(route('timezone.update'), ['timezone' => 'America/Toronto'])->assertRedirect(route('participants.index'));
+        $this->assertSame('America/Toronto', $user->fresh()->timezone);
+        $this->get(route('dashboard'))->assertOk();
+    }
+
+    public function test_timezone_onboarding_never_replays_a_blocked_mutation(): void
+    {
+        $user = User::factory()->create(['timezone' => null, 'can_create_events' => true]);
+        $this->actingAs($user)->post(route('events.store'), ['name' => 'Unsaved event'])->assertRedirect(route('timezone.edit'));
+        $this->put(route('timezone.update'), ['timezone' => 'UTC'])->assertRedirect(route('dashboard'));
+        $this->assertDatabaseMissing('trivia_events', ['name' => 'Unsaved event']);
     }
 
     public function test_login_and_logout(): void

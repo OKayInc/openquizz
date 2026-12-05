@@ -61,54 +61,60 @@ class EventSettingsTest extends TestCase
         $this->assertDatabaseHas('audit_entries', ['action' => 'event.configured', 'trivia_event_id' => $event->id]);
     }
 
-    public function test_host_enters_local_time_and_host_and_public_pages_show_the_event_zone(): void
+    public function test_event_inherits_its_creators_zone_once_and_its_host_can_schedule_in_another_zone(): void
     {
         $this->withoutVite();
-        $event = TriviaEvent::factory()->create();
-        $url = route('events.settings.update', $event);
+        $host = User::factory()->create(['timezone' => 'America/Toronto', 'can_create_events' => true]);
+        $this->actingAs($host)->post(route('events.store'), ['name' => 'Paris trivia'])->assertRedirect();
+        $event = TriviaEvent::sole();
+        $this->assertSame('America/Toronto', $event->timezone);
         $settings = $this->settings([
-            'timezone' => 'America/Toronto',
             'scheduled_at' => '2027-07-15T20:30',
             'visibility' => 'public',
+            'participation_mode' => 'individual',
         ]);
-        $this->actingAs($event->creator)->patch($url, $settings)->assertSessionHasNoErrors();
+        $url = route('events.settings.update', $event);
+        $this->patch($url, $settings)->assertSessionHasNoErrors();
+        $this->assertSame('2027-07-16 00:30:00', $event->fresh()->getRawOriginal('scheduled_at'));
+
+        $this->put(route('timezone.update'), ['timezone' => 'Asia/Kathmandu'])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('trivia_events', [
             'id' => $event->id, 'timezone' => 'America/Toronto', 'scheduled_at' => '2027-07-16 00:30:00',
         ]);
-        $this->get(route('events.settings.edit', $event))->assertOk()->assertSee('2027-07-15T20:30');
-        unset($settings['timezone']);
-        $this->patch($url, $settings)->assertSessionHasNoErrors();
-        $event->refresh();
-        $this->assertSame('America/Toronto', $event->timezone);
-        $this->assertSame('2027-07-16 00:30:00', $event->getRawOriginal('scheduled_at'));
-
-        $event->state = EventState::Scheduled;
-        $event->save();
-        foreach ([route('events.publication.review', $event), route('participants.index'), route('participants.show', $event)] as $page) {
-            $this->get($page)->assertOk()->assertSeeText('2027-07-15 20:30')
-                ->assertSeeText('America/Toronto')->assertSeeText('-04:00');
-        }
+        $this->patch($url, $settings + ['timezone' => 'Europe/Paris'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('trivia_events', [
+            'id' => $event->id, 'timezone' => 'Europe/Paris', 'scheduled_at' => '2027-07-15 18:30:00',
+        ]);
+        $this->assertSame('Asia/Kathmandu', $host->fresh()->timezone);
     }
 
-    public function test_changing_time_zone_interprets_the_submitted_clock_time_in_the_selected_zone(): void
+    public function test_cohost_edits_in_event_time_and_participant_sees_the_same_start_in_their_own_timezone(): void
     {
-        $event = TriviaEvent::factory()->create(['timezone' => 'UTC', 'scheduled_at' => '2027-01-12 00:30:00']);
-        $url = route('events.settings.update', $event);
-        $this->actingAs($event->creator)->patch($url, $this->settings(['timezone' => 'Asia/Kathmandu']))
-            ->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('trivia_events', [
-            'id' => $event->id, 'timezone' => 'Asia/Kathmandu', 'scheduled_at' => '2027-01-11 18:45:00',
-        ]);
-        $this->patch($url, $this->settings(['timezone' => 'America/Toronto', 'scheduled_at' => null]))
-            ->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('trivia_events', ['id' => $event->id, 'timezone' => 'America/Toronto', 'scheduled_at' => null]);
+        $this->withoutVite();
+        $event = TriviaEvent::factory()->create(['timezone' => 'Europe/Paris', 'scheduled_at' => '2027-07-15 18:30:00']);
+        $cohost = User::factory()->create(['timezone' => 'America/Vancouver']);
+        $event->hosts()->attach($cohost);
+        $this->actingAs($cohost)->get(route('events.settings.edit', $event))->assertOk()->assertSee('2027-07-15T20:30');
+        $this->patch(route('events.settings.update', $event), $this->settings([
+            'scheduled_at' => '2027-07-15T20:30', 'visibility' => 'public', 'participation_mode' => 'individual',
+        ]))->assertSessionHasNoErrors();
+        $event->refresh();
+        $this->assertSame('2027-07-15 18:30:00', $event->getRawOriginal('scheduled_at'));
+        $this->assertSame('Europe/Paris', $event->timezone);
+        $event->state = EventState::Scheduled;
+        $event->save();
+        $this->get(route('events.publication.review', $event))->assertOk()->assertSeeText('2027-07-15 20:30 Europe/Paris (UTC+02:00)');
+        $this->actingAs(User::factory()->create(['timezone' => 'America/Vancouver']));
+        foreach ([route('participants.index'), route('participants.show', $event), route('participants.form', $event)] as $page) {
+            $this->get($page)->assertOk()->assertSeeText('2027-07-15 11:30 America/Vancouver (UTC-07:00)');
+        }
     }
 
     public function test_invalid_zone_and_spring_gap_cannot_replace_a_saved_start(): void
     {
         $event = TriviaEvent::factory()->create(['scheduled_at' => '2027-05-01 11:00:00']);
         $url = route('events.settings.update', $event);
-        $this->actingAs($event->creator)->patch($url, $this->settings(['timezone' => 'Not/A_Zone']))
+        $this->actingAs($event->creator)->patch($url, $this->settings(['timezone' => 'Unknown/Zone']))
             ->assertSessionHasErrors('timezone');
         $this->patch($url, $this->settings(['timezone' => 'America/Toronto', 'scheduled_at' => '2027-03-14T02:30']))
             ->assertSessionHasErrors('scheduled_at');
