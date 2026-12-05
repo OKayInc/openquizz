@@ -3,6 +3,7 @@
 namespace App\Domain\Events;
 
 use App\Domain\Billing\AdmissionPrice;
+use App\Domain\Billing\RefundPolicy;
 use App\Domain\Gameplay\AnswerMode;
 use App\Domain\Participants\ParticipationMode;
 use App\Domain\Questions\AnswerType;
@@ -42,6 +43,19 @@ final class EventReadiness
         }
         if ($event->payment_required && ! AdmissionPrice::valid($event->admission_price_minor, $event->admission_currency)) {
             $issues[] = 'Paid events require a positive admission price and a supported currency.';
+        }
+        if ($event->payment_required) {
+            $policy = RefundPolicy::tryFrom((string) $event->refund_policy);
+            if ($policy === null && $event->state === EventState::Draft) {
+                $issues[] = 'Choose a deregistration refund policy before publishing this paid event.';
+            }
+            if ($policy === RefundPolicy::Custom) {
+                if (! RefundPolicy::validTerms($event->refund_terms)) {
+                    $issues[] = 'Enter valid custom refund percentages and cutoffs before publishing.';
+                } elseif ($event->refund_terms['tiers'] !== [] && $event->scheduled_at === null) {
+                    $issues[] = 'Set a scheduled start in UTC to use time-based refund cutoffs.';
+                }
+            }
         }
 
         $count = 0;

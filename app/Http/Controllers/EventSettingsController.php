@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Billing\AdmissionPrice;
+use App\Domain\Billing\RefundPolicy;
+use App\Domain\Billing\RefundTermsInput;
 use App\Domain\Events\ConfigureEvent;
 use App\Domain\Events\EventState;
 use App\Domain\Events\EventVisibility;
@@ -23,7 +25,10 @@ class EventSettingsController extends Controller
         Gate::authorize('manage', $event);
         abort_unless($event->state === EventState::Draft, 422);
 
-        return view('events.settings', ['event' => $event]);
+        return view('events.settings', [
+            'event' => $event,
+            'refundForm' => RefundTermsInput::forForm($event->refund_terms),
+        ]);
     }
 
     public function update(Request $request, TriviaEvent $event, ConfigureEvent $configure): RedirectResponse
@@ -36,6 +41,7 @@ class EventSettingsController extends Controller
             'payment_required' => ['required', 'boolean'],
             'admission_price' => ['nullable', 'string', 'regex:/\A[0-9]{1,6}(?:\.[0-9]{1,2})?\z/', 'numeric', 'min:0.01', 'max:999999.99'],
             'admission_currency' => ['nullable', Rule::in(AdmissionPrice::CURRENCIES)],
+            'refund_policy' => ['nullable', Rule::enum(RefundPolicy::class)],
             'password_required' => ['required', 'boolean'],
             'password' => [
                 'nullable', 'string', 'min:8', 'max:72', 'prohibited_if:password_required,0',
@@ -52,6 +58,9 @@ class EventSettingsController extends Controller
             'question_time_limit_seconds' => ['required', 'integer', 'min:1', 'max:3600'],
         ]);
 
+        if ($settings['payment_required'] && ($settings['refund_policy'] ?? null) === RefundPolicy::Custom->value) {
+            $settings['refund_terms'] = RefundTermsInput::parse($request->only('refund_base_percent', 'refund_tiers'));
+        }
         $configure->update($request->user(), $event, $settings);
 
         return redirect()->route('events.settings.edit', $event)->with('status', 'Event settings saved.');

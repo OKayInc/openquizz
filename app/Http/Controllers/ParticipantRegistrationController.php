@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Events\EventState;
 use App\Domain\Events\EventVisibility;
 use App\Domain\Participants\ContestantEligibility;
+use App\Domain\Participants\DeregisterParticipants;
 use App\Domain\Participants\RegisterParticipant;
 use App\Models\TriviaEvent;
 use Illuminate\Http\RedirectResponse;
@@ -31,28 +32,35 @@ class ParticipantRegistrationController extends Controller
 
         $available = RegisterParticipant::isOpenForEnrollment($event);
         $user = $request->user();
-        $conflict = $available && $user !== null && ContestantEligibility::hasConflict($user, $event);
+        $registered = $user !== null && $event->registrations()->where('user_id', $user->id)->exists();
+        $conflict = $user !== null && ($available || $registered) && ContestantEligibility::hasConflict($user, $event);
 
         return response()->view('participants.show', [
             'event' => $event,
             'available' => $available,
             'conflictMessage' => $conflict ? ContestantEligibility::CONFLICT_MESSAGE : null,
-            'canWithdraw' => $conflict && $event->registrations()->where('user_id', $user->id)->exists(),
+            'registered' => $registered,
         ])->header('Cache-Control', 'private, no-store');
     }
 
     public function form(Request $request, TriviaEvent $event): Response|RedirectResponse
     {
-        abort_unless(RegisterParticipant::isPubliclyAvailable($event), 404);
-        abort_unless(RegisterParticipant::isOpenForEnrollment($event), 422);
+        abort_unless($event->state === EventState::Scheduled, 404);
         $user = $request->user();
+        $registrationId = $event->registrations()->where('user_id', $user->id)->value('id');
+        if ($registrationId === null) {
+            abort_unless(RegisterParticipant::isPubliclyAvailable($event), 404);
+            abort_unless(RegisterParticipant::isOpenForEnrollment($event), 422);
+        }
         if (! $user->hasVerifiedEmail()) {
             return redirect()->guest(route('verification.notice'));
         }
 
         return response()->view('participants.register', [
             'event' => $event,
-            'registered' => $event->registrations()->where('user_id', $user->id)->exists(),
+            'registrationId' => $registrationId,
+            'publicEvent' => RegisterParticipant::isPubliclyAvailable($event),
+            'refundAsOf' => now()->toImmutable(),
             'conflictMessage' => ContestantEligibility::hasConflict($user, $event) ? ContestantEligibility::CONFLICT_MESSAGE : null,
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -65,11 +73,18 @@ class ParticipantRegistrationController extends Controller
         return redirect()->route('participants.form', $event)->with('status', 'You are registered for this event.');
     }
 
-    public function destroy(Request $request, TriviaEvent $event, RegisterParticipant $registration): RedirectResponse
+    public function destroy(Request $request, TriviaEvent $event, DeregisterParticipants $deregistration): RedirectResponse
     {
-        $request->validate(['confirm_withdrawal' => ['accepted']]);
-        $registration->withdraw($request->user(), $event);
+        $input = $request->validate([
+            'confirm_withdrawal' => ['accepted'],
+            'registration_id' => ['sometimes', 'uuid'],
+            'refund_quote' => ['sometimes', 'string', 'max:255'],
+        ]);
+        $removed = $deregistration->withdraw($request->user(), $event, $input['registration_id'] ?? null, $input['refund_quote'] ?? null);
+        $redirect = RegisterParticipant::isPubliclyAvailable($event)
+            ? redirect()->route('participants.show', $event)
+            : redirect()->route('dashboard');
 
-        return redirect()->route('participants.show', $event)->with('status', 'Your registration has been withdrawn.');
+        return $redirect->with('status', $removed ? 'Your registration has been withdrawn.' : 'No matching registration was withdrawn.');
     }
 }

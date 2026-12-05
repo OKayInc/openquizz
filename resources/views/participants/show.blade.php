@@ -14,22 +14,28 @@
         <dd>{{ ucfirst($event->participation_mode->value) }}</dd>
         <dt>Admission</dt>
         <dd>{{ $event->payment_required ? $event->admission_currency.' '.$event->admissionPrice() : 'Free' }}</dd>
+        @if ($event->payment_required)
+            <dt>Refund policy</dt>
+            <dd>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event) }}</dd>
+            <dt>Refund if you deregister now</dt>
+            <dd>{{ \App\Domain\Billing\RefundPolicy::notice($event) }}</dd>
+        @endif
         <dt>Event password</dt>
         <dd>{{ $event->admissionRules()->passwordRequired ? 'Required' : 'Not required' }}</dd>
     </dl>
     @if ($conflictMessage !== null)
         <p class="alert alert-info">{{ $conflictMessage }}</p>
-        @if ($canWithdraw)
-            <a class="btn btn-outline-primary" href="{{ route('participants.form', $event) }}">Review existing registration</a>
-        @endif
-    @elseif ($available)
+    @endif
+    @if ($registered)
+        <a class="btn btn-outline-primary" href="{{ route('participants.form', $event) }}">Manage my registration</a>
+    @elseif ($available && $conflictMessage === null)
         <a class="btn btn-primary" href="{{ route('participants.form', $event) }}">Continue to registration</a>
         @guest
             <p class="small text-secondary mt-3 mb-0">Sign in or create and verify an account to register.</p>
         @endguest
     @elseif ($event->payment_required)
         <p class="alert alert-info mb-0">Paid registration is not available yet.</p>
-    @else
+    @elseif (! $available)
         <p class="alert alert-info mb-0">Team registration is not available yet.</p>
     @endif
 </section>

@@ -33,6 +33,7 @@ class TriviaEvent extends Model
             'scheduled_at' => 'immutable_datetime',
             'visibility' => EventVisibility::class,
             'payment_required' => 'boolean',
+            'refund_terms' => 'array',
             'admission_price_minor' => 'integer',
             'published_at' => 'immutable_datetime',
             'participation_mode' => ParticipationMode::class,

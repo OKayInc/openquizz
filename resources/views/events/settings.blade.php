@@ -49,6 +49,16 @@
                 <div class="form-text">Free events clear price and currency when saved.</div>
             </div>
             <div class="col-md-6">
+                <label for="refund_policy" class="form-label">Deregistration refund policy</label>
+                <select id="refund_policy" name="refund_policy" class="form-select">
+                    <option value="">Choose a policy for paid admission</option>
+                    @foreach (\App\Domain\Billing\RefundPolicy::cases() as $policy)
+                        <option value="{{ $policy->value }}" @selected(old('refund_policy', $event->refund_policy) === $policy->value)>{{ $policy->label() }}</option>
+                    @endforeach
+                </select>
+                <div class="form-text">Choose before publishing a paid event. This applies to participant withdrawals and host removals.</div>
+            </div>
+            <div class="col-md-6">
                 <label for="password_required" class="form-label">Password protection</label>
                 <select id="password_required" name="password_required" class="form-select">
                     <option value="0" @selected(! old('password_required', $event->admissionRules()->passwordRequired))>Not required</option>
@@ -60,6 +70,7 @@
                 <input id="event-password" type="password" name="password" class="form-control" autocomplete="new-password" minlength="8" maxlength="72">
                 <div class="form-text">{{ $event->admissionRules()->passwordRequired ? 'Leave blank to keep the current password, or disable protection to remove it.' : 'Enter a password when enabling protection.' }} Free and paid events may both be protected.</div>
             </div>
+            @include('events.refund-editor')
         </div>
     </section>
     <section class="module-card mb-4">

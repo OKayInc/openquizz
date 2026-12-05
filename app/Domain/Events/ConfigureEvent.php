@@ -44,6 +44,13 @@ final class ConfigureEvent
                 ? AdmissionPrice::toMinor($settings['admission_price'])
                 : null;
             $event->admission_currency = $event->payment_required ? ($settings['admission_currency'] ?? null) : null;
+            if (! $event->payment_required) {
+                $event->refund_policy = null;
+                $event->refund_terms = null;
+            } elseif (array_key_exists('refund_policy', $settings)) {
+                $event->refund_policy = $settings['refund_policy'];
+                $event->refund_terms = $settings['refund_terms'] ?? null;
+            }
             $event->participation_mode = $settings['participation_mode'];
             $event->answer_mode = $settings['answer_mode'];
             $event->correct_points = $score->correctPoints;

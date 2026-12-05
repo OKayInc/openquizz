@@ -60,17 +60,8 @@ final class RegisterParticipant
         });
     }
 
-    public function withdraw(User $actor, TriviaEvent $event): void
+    public function withdraw(User $actor, TriviaEvent $event, ?string $registrationId = null, ?string $refundQuote = null): void
     {
-        DB::transaction(function () use ($actor, $event): void {
-            $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
-            $actor = User::query()->lockForUpdate()->findOrFail($actor->id);
-            abort_unless($actor->hasVerifiedEmail(), 403);
-            abort_unless(self::isPubliclyAvailable($event), 404);
-
-            if ($event->registrations()->where('user_id', $actor->id)->delete() > 0) {
-                AuditLog::record('participant.withdrew', $actor, $event, $actor);
-            }
-        });
+        (new DeregisterParticipants)->withdraw($actor, $event, $registrationId, $refundQuote);
     }
 }
