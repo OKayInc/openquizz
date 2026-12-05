@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\EventHostController;
+use App\Http\Controllers\EventParticipantController;
 use App\Http\Controllers\EventPublicationController;
 use App\Http\Controllers\EventQuestionCategoryController;
 use App\Http\Controllers\EventQuestionController;
@@ -45,6 +46,9 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function (): void
     Route::post('/invitations/{invitation}/decline', [EventHostController::class, 'decline'])->name('invitations.decline')->whereUuid('invitation');
 
     Route::prefix('/events/{event}')->whereUuid('event')->name('events.')->group(function (): void {
+        Route::get('/registrations/clear', [EventParticipantController::class, 'confirmClear'])->name('registrations.confirm-clear');
+        Route::delete('/registrations', [EventParticipantController::class, 'clear'])->name('registrations.clear');
+        Route::delete('/registrations/{registration}', [EventParticipantController::class, 'destroy'])->whereUuid('registration')->name('registrations.destroy');
         Route::get('/questions', [EventQuestionController::class, 'index'])->name('questions.index');
         Route::get('/questions/create', [EventQuestionController::class, 'create'])->name('questions.create');
         Route::post('/questions', [EventQuestionController::class, 'store'])->name('questions.store');

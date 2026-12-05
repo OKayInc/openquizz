@@ -3,6 +3,18 @@
 @section('content')
 <h1 class="h2 mb-4">Dashboard</h1>
 <p>Welcome, {{ auth()->user()->name }}.</p>
+<section id="my-registrations" class="module-card mb-4">
+    <h2>My registrations</h2>
+    <div class="list-group list-group-flush">
+        @forelse ($registeredEvents as $event)
+            <a class="list-group-item list-group-item-action" href="{{ route('participants.form', $event) }}">{{ $event->name }}</a>
+        @empty
+            <p class="text-secondary">No upcoming registrations.</p>
+        @endforelse
+    </div>
+    {{ $registeredEvents->links() }}
+</section>
+@include('participants.paid-deregistrations', ['nameHeading' => 'Event', 'nameRelation' => 'event'])
 @if ($invitations->isNotEmpty())
     <section class="module-card mb-4">
         <h2>Co-host invitations</h2>

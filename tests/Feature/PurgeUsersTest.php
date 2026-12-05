@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Domain\Events\ManageHosts;
+use App\Models\EventDeregistration;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class PurgeUsersTest extends TestCase
@@ -32,6 +34,16 @@ class PurgeUsersTest extends TestCase
         $event = $manager->create($owner, 'Purge test');
         $manager->invite($owner, $event, $target->email);
 
+        $removal = new EventDeregistration;
+        $removal->registration_id = (string) Str::uuid7();
+        $removal->event()->associate($event);
+        $removal->user()->associate($target);
+        $removal->removedBy()->associate($owner);
+        $removal->removal_kind = 'host';
+        $removal->refund_policy = 'full_refund';
+        $removal->refund_status = 'awaiting_payment_check';
+        $removal->save();
+
         DB::table('sessions')->insert([
             'id' => 'purge-test-session',
             'user_id' => $owner->id,
@@ -44,11 +56,15 @@ class PurgeUsersTest extends TestCase
             'created_at' => now(),
         ]);
 
+        $this->artisan('trivia:purge-users', ['--dry-run' => true])
+            ->expectsOutputToContain('event_deregistrations')
+            ->assertSuccessful();
+        $this->assertDatabaseHas('event_deregistrations', ['id' => $removal->id]);
         $this->artisan('trivia:purge-users')
             ->expectsConfirmation('Permanently delete every listed record?', 'yes')
             ->assertSuccessful();
 
-        foreach (['users', 'trivia_events', 'event_hosts', 'host_invitations', 'audit_entries', 'sessions', 'password_reset_tokens'] as $table) {
+        foreach (['users', 'trivia_events', 'event_hosts', 'host_invitations', 'audit_entries', 'sessions', 'password_reset_tokens', 'event_deregistrations'] as $table) {
             $this->assertDatabaseCount($table, 0);
         }
         $this->assertDatabaseCount('jobs', 0);

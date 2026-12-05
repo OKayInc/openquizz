@@ -2,14 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Events\EventState;
 use App\Domain\Events\ManageHosts;
 use App\Domain\Identity\AccountRules;
 use App\Domain\Participants\ContestantEligibility;
+use App\Models\EventDeregistration;
 use App\Models\HostInvitation;
 use App\Models\TriviaEvent;
 use App\Models\User;
 use App\Notifications\HostInvited;
-use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,13 +19,29 @@ use Illuminate\Support\Facades\Notification;
 
 class EventHostController extends Controller
 {
-    public function dashboard(Request $request): View
+    public function dashboard(Request $request): Response
     {
         $user = $request->user();
         $events = $user->is_system_owner ? TriviaEvent::query() : $user->hostedEvents();
         $invitations = HostInvitation::where('email', $user->email)->where('status', 'pending')->where('expires_at', '>', now())->with('event')->latest()->get();
 
-        return view('events.dashboard', ['events' => $events->latest('trivia_events.created_at')->paginate(20), 'invitations' => $invitations]);
+        $registeredEvents = TriviaEvent::query()
+            ->where('state', EventState::Scheduled->value)
+            ->whereRelation('registrations', 'user_id', $user->id)
+            ->orderBy('name')->orderBy('id')
+            ->paginate(20, ['id', 'name'], 'registrations_page')->fragment('my-registrations');
+        $paidDeregistrations = EventDeregistration::query()
+            ->where('user_id', $user->id)->where('refund_status', '!=', 'not_applicable')
+            ->with('event:id,name')->latest()->orderByDesc('id')
+            ->paginate(20, ['id', 'trivia_event_id', 'refund_status', 'refund_basis_points', 'created_at'], 'deregistrations_page')
+            ->fragment('paid-deregistrations');
+
+        return response()->view('events.dashboard', [
+            'events' => $events->latest('trivia_events.created_at')->paginate(20),
+            'invitations' => $invitations,
+            'registeredEvents' => $registeredEvents,
+            'paidDeregistrations' => $paidDeregistrations,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function store(Request $request, ManageHosts $hosts): RedirectResponse
@@ -48,10 +65,17 @@ class EventHostController extends Controller
                 'users.name as participant_name', 'ineligible_users.id as conflicting_user_id',
             ], 'participants_page')
             ->fragment('participants');
+        $paidDeregistrations = EventDeregistration::query()
+            ->where('trivia_event_id', $event->id)->where('refund_status', '!=', 'not_applicable')
+            ->with('user:id,name')->latest()->orderByDesc('id')
+            ->paginate(20, ['id', 'user_id', 'refund_status', 'refund_basis_points', 'created_at'], 'deregistrations_page')
+            ->fragment('paid-deregistrations');
 
         return response()->view('events.show', [
             'event' => $event->load('hosts', 'invitations'),
+            'refundAsOf' => now()->toImmutable(),
             'registrations' => $registrations,
+            'paidDeregistrations' => $paidDeregistrations,
         ])->header('Cache-Control', 'private, no-store');
     }
 

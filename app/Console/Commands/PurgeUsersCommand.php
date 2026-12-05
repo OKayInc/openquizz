@@ -25,7 +25,7 @@ class PurgeUsersCommand extends Command
     ];
 
     // Optional tables allow the command to run on an existing pre-M2/M3 installation.
-    private const QUESTION_TABLES = ['event_registrations', 'question_options', 'question_images', 'trivia_questions', 'question_categories'];
+    private const OPTIONAL_TABLES = ['event_deregistrations', 'event_registrations', 'question_options', 'question_images', 'trivia_questions', 'question_categories'];
 
     public function handle(): int
     {
@@ -37,7 +37,7 @@ class PurgeUsersCommand extends Command
             }
         }
 
-        $tables = [...array_filter(self::QUESTION_TABLES, fn (string $table): bool => Schema::hasTable($table)), ...self::TABLES];
+        $tables = [...array_filter(self::OPTIONAL_TABLES, fn (string $table): bool => Schema::hasTable($table)), ...self::TABLES];
 
         $this->line('Environment: '.app()->environment());
         $this->line('Database: '.DB::connection()->getDatabaseName());

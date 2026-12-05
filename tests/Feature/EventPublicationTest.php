@@ -110,23 +110,102 @@ class EventPublicationTest extends TestCase
         $this->patch($settings, $this->settings(['payment_required' => '1', 'admission_price' => '0.00', 'admission_currency' => 'CAD']))->assertSessionHasErrors('admission_price');
         $this->patch($settings, $this->settings(['payment_required' => '1', 'admission_price' => '12.345', 'admission_currency' => 'CAD']))->assertSessionHasErrors('admission_price');
         $this->patch($settings, $this->settings(['payment_required' => '1', 'admission_price' => '12.34', 'admission_currency' => 'ZZZ']))->assertSessionHasErrors('admission_currency');
+        $priced = ['payment_required' => '1', 'admission_price' => '12.34', 'admission_currency' => 'CAD'];
+        $this->patch($settings, $this->settings($priced))->assertRedirect();
+        $this->get(route('events.publication.review', $event))->assertSeeText('Choose a deregistration refund policy');
+        $this->patch($publication, ['action' => 'publish'])->assertSessionHasErrors('publication');
+        $this->patch($settings, $this->settings($priced + ['refund_policy' => 'invalid']))->assertSessionHasErrors('refund_policy');
         $this->patch($settings, $this->settings([
             'payment_required' => '1',
             'admission_price' => '12.34',
             'admission_currency' => 'CAD',
+            'refund_policy' => 'no_refund',
             'password_required' => '1',
             'password' => 'paid-event-password',
         ]))->assertRedirect();
         $this->assertSame(1234, $event->fresh()->admission_price_minor);
         $this->assertSame('12.34', $event->fresh()->admissionPrice());
         $this->assertSame('CAD', $event->fresh()->admission_currency);
+        $this->assertSame('no_refund', $event->fresh()->refund_policy);
         $this->get(route('events.publication.review', $event))->assertOk()->assertSee('CAD 12.34');
         $this->patch($publication, ['action' => 'publish'])->assertRedirect();
         $this->assertSame(EventState::Scheduled, $event->fresh()->state);
+        $this->patch($settings, $this->settings($priced + ['refund_policy' => 'full_refund']))->assertStatus(422);
+        $this->assertSame('no_refund', $event->fresh()->refund_policy);
         $this->patch($publication, ['action' => 'return_to_draft'])->assertRedirect();
         $this->patch($settings, $this->settings(['admission_price' => '12.34', 'admission_currency' => 'CAD']))->assertRedirect();
         $this->assertNull($event->fresh()->admission_price_minor);
         $this->assertNull($event->fresh()->admission_currency);
+        $this->assertNull($event->fresh()->refund_policy);
+    }
+
+    public function test_custom_cutoffs_are_normalized_and_locked_on_publication(): void
+    {
+        $event = TriviaEvent::factory()->create();
+        $this->actingAs($event->creator);
+        $this->question($event);
+        $settings = route('events.settings.update', $event);
+        $review = route('events.publication.review', $event);
+        $publish = route('events.publication.change', $event);
+        $payload = $this->settings([
+            'payment_required' => '1', 'admission_price' => '20.00', 'admission_currency' => 'CAD',
+            'refund_policy' => 'custom', 'refund_base_percent' => '0.25',
+            'refund_tiers' => [
+                ['amount' => 10, 'unit' => 'minutes', 'direction' => 'after', 'percent' => '12.34'],
+                ['amount' => 1, 'unit' => 'days', 'direction' => 'before', 'percent' => '99.99'],
+                ['amount' => 2, 'unit' => 'hours', 'direction' => 'before', 'percent' => '75.5'],
+            ],
+        ]);
+        $this->patch($settings, $payload)->assertSessionHasNoErrors();
+        $stored = $event->fresh()->refund_terms;
+        $this->assertSame(25, $stored['base_bps']);
+        $this->assertSame([1440, 120, -10], array_column($stored['tiers'], 'cutoff_minutes'));
+        $this->assertSame([9999, 7550, 1234], array_column($stored['tiers'], 'bps'));
+        $this->get(route('events.settings.edit', $event))->assertOk()->assertSeeText('Add cutoff')
+            ->assertSee('value="99.99"', false)->assertSee('value="75.50"', false);
+        $this->get($review)->assertSeeText('Set a scheduled start in UTC');
+        $this->patch($publish, ['action' => 'publish'])->assertSessionHasErrors('publication');
+
+        $payload['scheduled_at'] = '2027-01-20T18:00';
+        $this->patch($settings, $payload)->assertSessionHasNoErrors();
+        $this->get($review)->assertSeeText('99.99%')->assertSeeText('75.5%')->assertSeeText('12.34%')->assertSeeText('0.25%');
+        $this->patch($publish, ['action' => 'publish'])->assertRedirect($review);
+        $this->assertSame(EventState::Scheduled, $event->fresh()->state);
+        $this->patch($settings, array_replace($payload, ['refund_base_percent' => '100']))->assertStatus(422);
+        $this->assertSame($stored, $event->fresh()->refund_terms);
+    }
+
+    public function test_invalid_custom_refund_inputs_are_rejected_and_flat_percentage_can_publish_without_a_start(): void
+    {
+        $event = TriviaEvent::factory()->create();
+        $this->actingAs($event->creator);
+        $this->question($event);
+        $settings = route('events.settings.update', $event);
+        $publish = route('events.publication.change', $event);
+        $paid = $this->settings(['payment_required' => 1, 'admission_price' => '20.00', 'admission_currency' => 'CAD', 'refund_policy' => 'custom']);
+        $this->patch($settings, $paid)->assertSessionHasNoErrors();
+        $this->patch($publish, ['action' => 'publish'])->assertSessionHasErrors('publication');
+        foreach (['100.01', '-1', '49.999', '1e2'] as $invalidRate) {
+            $this->patch($settings, $paid + ['refund_base_percent' => $invalidRate])->assertSessionHasErrors('refund_base_percent');
+        }
+        $tier = ['amount' => 1, 'unit' => 'days', 'direction' => 'before', 'percent' => '95.5'];
+        $validBase = $paid + ['refund_base_percent' => '30.01'];
+        $this->patch($settings, $validBase + ['refund_tiers' => [$tier, array_replace($tier, ['amount' => 24, 'unit' => 'hours'])]])
+            ->assertSessionHasErrors('refund_tiers.1.amount');
+        $this->get(route('events.settings.edit', $event))->assertOk()->assertSee('value="24"', false)->assertSee('value="30.01"', false);
+        $this->patch($settings, $validBase + ['refund_tiers' => [array_replace($tier, ['percent' => '100.01'])]])
+            ->assertSessionHasErrors('refund_tiers.0.percent');
+        $this->patch($settings, $validBase + ['refund_tiers' => [array_replace($tier, ['amount' => 100000])]])
+            ->assertSessionHasErrors('refund_tiers.0.amount');
+        $this->patch($settings, $validBase + ['refund_tiers' => array_fill(0, 51, $tier)])->assertSessionHasErrors('refund_tiers');
+        $this->assertNull($event->fresh()->refund_terms);
+
+        $this->patch($settings, $validBase)->assertSessionHasNoErrors();
+        $this->assertNull($event->fresh()->scheduled_at);
+        $this->patch($publish, ['action' => 'publish'])->assertRedirect(route('events.publication.review', $event));
+        $this->assertSame(EventState::Scheduled, $event->fresh()->state);
+        $this->assertSame(3001, $event->fresh()->refund_terms['base_bps']);
+        $this->assertSame([], $event->fresh()->refund_terms['tiers']);
     }
 
     public function test_preview_is_ordered_and_never_receives_answer_keys(): void

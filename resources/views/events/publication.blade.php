@@ -16,6 +16,10 @@
         <dd class="col-sm-8">{{ str_replace('_', ' ', ucfirst((string) $event->getRawOriginal('visibility'))) }}</dd>
         <dt class="col-sm-4">Admission</dt>
         <dd class="col-sm-8">{{ $event->payment_required ? ($event->admissionPrice() === null || $event->admission_currency === null ? 'Paid — price or currency missing' : $event->admission_currency.' '.$event->admissionPrice()) : 'Free' }}</dd>
+        @if ($event->payment_required)
+            <dt class="col-sm-4">Deregistration refund policy</dt>
+            <dd class="col-sm-8">{{ \App\Domain\Billing\RefundPolicy::termsDescription($event) }}</dd>
+        @endif
         <dt class="col-sm-4">Password protection</dt>
         <dd class="col-sm-8">{{ $event->admissionRules()->passwordRequired ? 'Required' : 'Not required' }}</dd>
         <dt class="col-sm-4">Participation / answer mode</dt>

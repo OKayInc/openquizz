@@ -36,11 +36,20 @@
 </section>
 <section id="participants" class="module-card mb-4">
     <h2>Registered participants ({{ $registrations->total() }})</h2>
+    @php($canDeregister = $event->state === \App\Domain\Events\EventState::Scheduled)
     @if ($registrations->isNotEmpty())
+        @if ($canDeregister && $event->payment_required)
+            @php($refundQuote = \App\Domain\Billing\RefundPolicy::quote($event, $refundAsOf))
+            <p>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event) }}</p>
+            <p>{{ \App\Domain\Billing\RefundPolicy::notice($event, $refundAsOf) }}</p>
+        @endif
         <div class="table-responsive">
             <table class="table align-middle">
                 <thead>
-                    <tr><th scope="col">Name</th><th scope="col">Registered (UTC)</th></tr>
+                    <tr>
+                        <th scope="col">Name</th><th scope="col">Registered (UTC)</th>
+                        @if ($canDeregister)<th scope="col">Action</th>@endif
+                    </tr>
                 </thead>
                 <tbody>
                     @foreach ($registrations as $registration)
@@ -52,18 +61,38 @@
                                 @endif
                             </td>
                             <td>{{ $registration->created_at?->utc()->format('Y-m-d H:i') ?? '—' }}</td>
+                            @if ($canDeregister)
+                                <td>
+                                    <details>
+                                        <summary class="btn btn-sm btn-outline-danger">Deregister<span class="visually-hidden"> {{ $registration->participant_name }}</span></summary>
+                                        <form method="POST" action="{{ route('events.registrations.destroy', [$event, $registration->id]) }}" class="mt-2">
+                                            @csrf
+                                            @method('DELETE')
+                                            @isset($refundQuote)
+                                                <input type="hidden" name="refund_quote" value="{{ $refundQuote }}">
+                                            @endisset
+                                            <p class="mb-2">Remove {{ $registration->participant_name }} from this event?</p>
+                                            <button class="btn btn-sm btn-danger" name="confirm_removal" value="1">Confirm removal</button>
+                                        </form>
+                                    </details>
+                                </td>
+                            @endif
                         </tr>
                     @endforeach
                 </tbody>
             </table>
         </div>
         {{ $registrations->links() }}
+        @if ($canDeregister)
+            <a class="btn btn-outline-danger" href="{{ route('events.registrations.confirm-clear', $event) }}">Deregister all participants</a>
+        @endif
     @elseif ($registrations->total() > 0)
         <a href="{{ $registrations->url(1) }}">View the first page of participants</a>
     @else
         <p class="mb-0 text-secondary">No participants have registered yet.</p>
     @endif
 </section>
+@include('participants.paid-deregistrations', ['nameHeading' => 'Participant', 'nameRelation' => 'user'])
 <section class="module-card mb-4">
     <h2>Questions</h2>
     <p>Manage the questions and categories for this event.</p>

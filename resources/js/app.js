@@ -1,6 +1,7 @@
 import 'bootstrap';
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
+import './refund-editor';
 
 const panel = document.getElementById('foundation-probe');
 if (panel) {

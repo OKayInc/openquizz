@@ -34,7 +34,7 @@ class DoctorCommand extends Command
         };
         $check('Database and migrations', function (): void {
             DB::select('select 1');
-            foreach (['users', 'trivia_events', 'event_hosts', 'failed_jobs', 'sessions', 'host_invitations', 'audit_entries', 'question_categories', 'trivia_questions', 'question_options', 'question_images', 'event_registrations'] as $table) {
+            foreach (['users', 'trivia_events', 'event_hosts', 'failed_jobs', 'sessions', 'host_invitations', 'audit_entries', 'question_categories', 'trivia_questions', 'question_options', 'question_images', 'event_registrations', 'event_deregistrations'] as $table) {
                 if (! Schema::hasTable($table)) {
                     throw new RuntimeException('Missing migration.');
                 }
@@ -57,6 +57,10 @@ class DoctorCommand extends Command
         $check('M3 registration schema', function (): void {
             if (! Schema::hasColumns('event_registrations', ['id', 'trivia_event_id', 'user_id', 'created_at', 'updated_at'])) {
                 throw new RuntimeException('Missing M3 migration.');
+            }
+            if (! Schema::hasColumns('trivia_events', ['refund_policy', 'refund_terms'])
+                || ! Schema::hasColumns('event_deregistrations', ['id', 'registration_id', 'trivia_event_id', 'user_id', 'removed_by', 'removal_kind', 'refund_policy', 'refund_terms', 'refund_basis_points', 'event_scheduled_at', 'refund_status', 'created_at', 'updated_at'])) {
+                throw new RuntimeException('Missing deregistration and refund policy migration.');
             }
         });
         $check('Private question media read/write/delete', function (): void {
