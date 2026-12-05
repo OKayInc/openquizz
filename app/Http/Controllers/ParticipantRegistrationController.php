@@ -20,7 +20,7 @@ class ParticipantRegistrationController extends Controller
             ->where('state', EventState::Scheduled->value)
             ->where('visibility', EventVisibility::Public->value)
             ->orderBy('scheduled_at')->orderBy('id')
-            ->paginate(20, ['id', 'name', 'scheduled_at', 'participation_mode', 'payment_required', 'admission_price_minor', 'admission_currency']);
+            ->paginate(20, ['id', 'name', 'scheduled_at', 'timezone', 'participation_mode', 'payment_required', 'admission_price_minor', 'admission_currency']);
 
         return response()->view('participants.index', ['events' => $events])
             ->header('Cache-Control', 'private, no-store');

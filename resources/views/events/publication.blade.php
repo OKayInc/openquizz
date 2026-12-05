@@ -10,8 +10,8 @@
         <dd class="col-sm-8">{{ ucfirst($event->state->value) }}</dd>
         <dt class="col-sm-4">Questions</dt>
         <dd class="col-sm-8">{{ $review['question_count'] }}</dd>
-        <dt class="col-sm-4">Scheduled start (UTC)</dt>
-        <dd class="col-sm-8">{{ $event->scheduled_at?->utc()->format('Y-m-d H:i') ?? 'Not specified — manual start' }}</dd>
+        <dt class="col-sm-4">Scheduled start</dt>
+        <dd class="col-sm-8">@include('events.scheduled-start', ['unscheduled' => 'Not specified — manual start'])</dd>
         <dt class="col-sm-4">Visibility</dt>
         <dd class="col-sm-8">{{ str_replace('_', ' ', ucfirst((string) $event->getRawOriginal('visibility'))) }}</dd>
         <dt class="col-sm-4">Admission</dt>

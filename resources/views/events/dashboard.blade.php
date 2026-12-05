@@ -21,7 +21,7 @@
         @foreach ($invitations as $invitation)
             <div class="border-top py-3">
                 <h3>{{ $invitation->event->name }}</h3>
-                <p class="small text-secondary">Expires {{ $invitation->expires_at->toDateTimeString() }}</p>
+                <p class="small text-secondary">Expires {{ $invitation->expires_at->utc()->format('Y-m-d H:i:s') }} UTC</p>
                 <div class="d-flex gap-2">
                     <form method="POST" action="{{ route('invitations.accept', $invitation) }}">
                         @csrf

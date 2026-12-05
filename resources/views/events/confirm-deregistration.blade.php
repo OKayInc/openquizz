@@ -8,6 +8,9 @@
     @if ($preview['count'] > 0)
         <p>This will remove all {{ $preview['count'] }} {{ \Illuminate\Support\Str::plural('registration', $preview['count']) }} from this event.</p>
         @if ($event->payment_required)
+            @if ($event->scheduled_at)
+                <p><strong>Scheduled start</strong> @include('events.scheduled-start')</p>
+            @endif
             <p>{{ \App\Domain\Billing\RefundPolicy::termsDescription($event) }}</p>
             <p>{{ \App\Domain\Billing\RefundPolicy::notice($event, $refundAsOf) }}</p>
         @endif

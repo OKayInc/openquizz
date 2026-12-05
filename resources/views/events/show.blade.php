@@ -4,6 +4,9 @@
 <a href="{{ route('dashboard') }}">Back to dashboard</a>
 <h1 class="h2 my-4">{{ $event->name }}</h1>
 <p>Status: {{ ucfirst($event->state->value) }}</p>
+@if ($event->scheduled_at)
+    <p><strong>Scheduled start</strong> @include('events.scheduled-start')</p>
+@endif
 @if ($event->state === \App\Domain\Events\EventState::Draft)
     <section class="module-card mb-4">
         <h2>Event details</h2>

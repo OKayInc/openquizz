@@ -10,6 +10,7 @@ use App\Domain\Gameplay\AnswerMode;
 use App\Domain\Participants\ParticipationMode;
 use App\Domain\Scoring\ScoreRules;
 use App\Models\Concerns\HasUuidPrimaryKey;
+use Carbon\CarbonImmutable;
 use Database\Factories\TriviaEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -25,6 +26,8 @@ class TriviaEvent extends Model
 {
     /** @use HasFactory<TriviaEventFactory> */
     use HasFactory, HasUuidPrimaryKey;
+
+    protected $attributes = ['timezone' => 'UTC'];
 
     protected function casts(): array
     {
@@ -42,6 +45,11 @@ class TriviaEvent extends Model
             'incorrect_penalty' => 'integer',
             'question_time_limit_seconds' => 'integer',
         ];
+    }
+
+    public function localScheduledStart(): ?CarbonImmutable
+    {
+        return $this->scheduled_at?->setTimezone($this->timezone);
     }
 
     public function admissionRules(): AdmissionRules

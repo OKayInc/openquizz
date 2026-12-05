@@ -9,7 +9,7 @@
     @endif
     <dl>
         <dt>Scheduled start</dt>
-        <dd>{{ $event->scheduled_at ? $event->scheduled_at->format('Y-m-d H:i').' UTC' : 'Time to be announced' }}</dd>
+        <dd>@include('events.scheduled-start')</dd>
         <dt>Participation</dt>
         <dd>{{ ucfirst($event->participation_mode->value) }}</dd>
         <dt>Admission</dt>

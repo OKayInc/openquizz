@@ -11,9 +11,34 @@
         <h2 class="h4">Event details</h2>
         <label for="description" class="form-label">Description</label>
         <textarea id="description" name="description" class="form-control mb-3" rows="5" maxlength="10000">{{ old('description', $event->description) }}</textarea>
-        <label for="scheduled_at" class="form-label">Scheduled start (UTC)</label>
-        <input id="scheduled_at" type="datetime-local" name="scheduled_at" class="form-control" value="{{ old('scheduled_at', $event->scheduled_at?->utc()->format('Y-m-d\TH:i')) }}">
-        <div class="form-text">Enter the time in UTC. Scheduling does not automatically start an event.</div>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label for="timezone" class="form-label">Event time zone</label>
+                <select id="timezone" name="timezone" class="form-select" required>
+                    <option value="">Choose a time zone</option>
+                    @foreach ($timezones as $timezone)
+                        <option value="{{ $timezone }}" @selected(old('timezone', $event->timezone ?? 'UTC') === $timezone)>{{ $timezone }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="scheduled_at" class="form-label">Scheduled start (event local time)</label>
+                <input id="scheduled_at" type="datetime-local" name="scheduled_at" class="form-control" aria-describedby="start-help" value="{{ old('scheduled_at', $event->localScheduledStart()?->format('Y-m-d\TH:i')) }}">
+                <div id="start-help" class="form-text">Enter the date and time in the selected zone. Changing the zone interprets the time shown in the new zone. The host starts the game manually.</div>
+            </div>
+        </div>
+        <details class="mt-3" @if ($errors->has('scheduled_occurrence') || old('scheduled_occurrence')) open @endif>
+            <summary>When the clock repeats the start time</summary>
+            @if ($event->scheduled_at)
+                <p class="mt-2 mb-0"><strong>Currently saved start</strong> @include('events.scheduled-start')</p>
+            @endif
+            <label for="scheduled_occurrence" class="form-label mt-2">Which occurrence?</label>
+            <select id="scheduled_occurrence" name="scheduled_occurrence" class="form-select">
+                <option value="">Choose if needed</option>
+                <option value="first" @selected(old('scheduled_occurrence') === 'first')>First occurrence (earlier)</option>
+                <option value="second" @selected(old('scheduled_occurrence') === 'second')>Second occurrence (later)</option>
+            </select>
+        </details>
     </section>
     <section class="module-card mb-4">
         <h2 class="h4">Admission</h2>

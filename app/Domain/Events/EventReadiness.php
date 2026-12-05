@@ -53,7 +53,7 @@ final class EventReadiness
                 if (! RefundPolicy::validTerms($event->refund_terms)) {
                     $issues[] = 'Enter valid custom refund percentages and cutoffs before publishing.';
                 } elseif ($event->refund_terms['tiers'] !== [] && $event->scheduled_at === null) {
-                    $issues[] = 'Set a scheduled start in UTC to use time-based refund cutoffs.';
+                    $issues[] = 'Set a scheduled start in the event time zone to use time-based refund cutoffs.';
                 }
             }
         }

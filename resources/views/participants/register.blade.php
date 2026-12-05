@@ -8,6 +8,9 @@
 @endif
 <h1 class="h2 my-4">{{ $event->name }}</h1>
 <section class="module-card">
+    @if ($event->scheduled_at)
+        <p><strong>Scheduled start</strong> @include('events.scheduled-start')</p>
+    @endif
     @if ($conflictMessage !== null)
         <p class="alert alert-info">{{ $conflictMessage }}</p>
     @endif

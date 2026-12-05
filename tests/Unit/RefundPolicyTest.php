@@ -53,6 +53,19 @@ class RefundPolicyTest extends TestCase
         $this->assertSame('not_refundable', RefundPolicy::removalStatus($event, $start->addHours(2)));
     }
 
+    public function test_48_hour_cutoff_uses_elapsed_time_across_a_daylight_saving_change(): void
+    {
+        $event = $this->event();
+        $event->timezone = 'America/Toronto';
+        $event->scheduled_at = '2027-03-15 16:00:00';
+        $this->assertSame('2027-03-15 12:00 -04:00', $event->localScheduledStart()->format('Y-m-d H:i P'));
+
+        $this->assertStringContainsString('2027-03-13 11:00 America/Toronto (UTC-05:00)', RefundPolicy::termsDescription($event));
+        $cutoff = CarbonImmutable::parse('2027-03-13 11:00:00', 'America/Toronto');
+        $this->assertSame(10000, RefundPolicy::basisPoints($event, $cutoff));
+        $this->assertSame(7550, RefundPolicy::basisPoints($event, $cutoff->addSecond()));
+    }
+
     public function test_an_unscheduled_event_can_use_a_flat_percentage_but_cannot_resolve_timed_terms(): void
     {
         $event = $this->event();

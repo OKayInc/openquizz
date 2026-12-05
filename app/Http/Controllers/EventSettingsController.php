@@ -12,6 +12,7 @@ use App\Domain\Gameplay\AnswerMode;
 use App\Domain\Participants\ParticipationMode;
 use App\Models\TriviaEvent;
 use Closure;
+use DateTimeZone;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class EventSettingsController extends Controller
 
         return view('events.settings', [
             'event' => $event,
+            'timezones' => DateTimeZone::listIdentifiers(),
             'refundForm' => RefundTermsInput::forForm($event->refund_terms),
         ]);
     }
@@ -36,7 +38,9 @@ class EventSettingsController extends Controller
         Gate::authorize('manage', $event);
         $settings = $request->validate([
             'description' => ['nullable', 'string', 'max:10000'],
+            'timezone' => ['sometimes', 'required', 'string', Rule::in(DateTimeZone::listIdentifiers())],
             'scheduled_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'scheduled_occurrence' => ['nullable', 'string', Rule::in(['first', 'second'])],
             'visibility' => ['required', Rule::enum(EventVisibility::class)],
             'payment_required' => ['required', 'boolean'],
             'admission_price' => ['nullable', 'string', 'regex:/\A[0-9]{1,6}(?:\.[0-9]{1,2})?\z/', 'numeric', 'min:0.01', 'max:999999.99'],

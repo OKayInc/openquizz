@@ -121,9 +121,15 @@ enum RefundPolicy: string
             return 'The refund rate is '.self::formatPercentage($terms['base_bps']).' at any time.';
         }
 
+        $start = $event->localScheduledStart();
         $parts = [];
         foreach ($terms['tiers'] as $tier) {
-            $parts[] = ($parts === [] ? '' : 'Then ').self::formatPercentage($tier['bps']).' through '.self::cutoffLabel($tier['cutoff_minutes']).'.';
+            $cutoff = self::cutoffLabel($tier['cutoff_minutes']);
+            if ($start !== null) {
+                $deadline = $start->utc()->subMinutes($tier['cutoff_minutes'])->setTimezone($start->getTimezone());
+                $cutoff .= ' — '.$deadline->format('Y-m-d H:i e').' (UTC'.$deadline->format('P').')';
+            }
+            $parts[] = ($parts === [] ? '' : 'Then ').self::formatPercentage($tier['bps']).' through '.$cutoff.'.';
         }
         $parts[] = self::formatPercentage($terms['base_bps']).' after the last cutoff.';
 
