@@ -35,6 +35,7 @@ final class RegisterParticipant
             abort_unless($actor->hasVerifiedEmail(), 403);
             abort_unless(self::isPubliclyAvailable($event), 404);
             abort_unless(self::isOpenForEnrollment($event), 422, 'Registration is not available for this event.');
+            abort_if(ContestantEligibility::hasConflict($actor, $event), 403, ContestantEligibility::CONFLICT_MESSAGE);
 
             $registration = $event->registrations()->where('user_id', $actor->id)->first();
             if ($registration !== null) {

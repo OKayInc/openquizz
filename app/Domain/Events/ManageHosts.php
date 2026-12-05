@@ -76,6 +76,10 @@ final class ManageHosts
             $inviter = User::find($invitation->invited_by);
             abort_unless($inviter && $inviter->can('inviteHost', $event), 403);
             if ($accept) {
+                if ($event->registrations()->where('user_id', $actor->id)->exists()) {
+                    throw ValidationException::withMessages(['invitation' => 'Withdraw your participant registration for this event before accepting its co-host invitation.']);
+                }
+
                 $event->hosts()->syncWithoutDetaching([$actor->id]);
             }
             $invitation->update(['status' => $accept ? 'accepted' : 'declined']);

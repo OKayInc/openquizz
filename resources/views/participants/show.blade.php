@@ -17,7 +17,12 @@
         <dt>Event password</dt>
         <dd>{{ $event->admissionRules()->passwordRequired ? 'Required' : 'Not required' }}</dd>
     </dl>
-    @if ($available)
+    @if ($conflictMessage !== null)
+        <p class="alert alert-info">{{ $conflictMessage }}</p>
+        @if ($canWithdraw)
+            <a class="btn btn-outline-primary" href="{{ route('participants.form', $event) }}">Review existing registration</a>
+        @endif
+    @elseif ($available)
         <a class="btn btn-primary" href="{{ route('participants.form', $event) }}">Continue to registration</a>
         @guest
             <p class="small text-secondary mt-3 mb-0">Sign in or create and verify an account to register.</p>

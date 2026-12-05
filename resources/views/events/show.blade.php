@@ -45,7 +45,12 @@
                 <tbody>
                     @foreach ($registrations as $registration)
                         <tr>
-                            <td class="text-break">{{ $registration->participant_name }}</td>
+                            <td class="text-break">
+                                {{ $registration->participant_name }}
+                                @if ($registration->conflicting_user_id !== null)
+                                    <span class="badge text-bg-secondary">Ineligible to compete</span>
+                                @endif
+                            </td>
                             <td>{{ $registration->created_at?->utc()->format('Y-m-d H:i') ?? '—' }}</td>
                         </tr>
                     @endforeach

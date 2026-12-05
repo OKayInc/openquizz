@@ -4,9 +4,14 @@
 <a href="{{ route('participants.show', $event) }}">Back to event</a>
 <h1 class="h2 my-4">{{ $event->name }}</h1>
 <section class="module-card">
-    @if ($registered)
+    @if ($conflictMessage !== null)
+        <p class="alert alert-info">{{ $conflictMessage }}</p>
+    @endif
+    @if ($registered && $conflictMessage === null)
         <h2 class="h4">You are registered</h2>
         <p>Keep this event link. The participant lobby and gameplay will be added in later increments.</p>
+    @endif
+    @if ($registered)
         <form method="POST" action="{{ route('participants.destroy', $event) }}">
             @csrf
             @method('DELETE')
@@ -16,7 +21,7 @@
             </div>
             <button class="btn btn-outline-danger">Withdraw registration</button>
         </form>
-    @else
+    @elseif ($conflictMessage === null)
         <h2 class="h4">Register as an individual</h2>
         <p>You will be registered as {{ auth()->user()->name }}.</p>
         <form method="POST" action="{{ route('participants.store', $event) }}">

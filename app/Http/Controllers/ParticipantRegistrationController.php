@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Events\EventState;
 use App\Domain\Events\EventVisibility;
+use App\Domain\Participants\ContestantEligibility;
 use App\Domain\Participants\RegisterParticipant;
 use App\Models\TriviaEvent;
 use Illuminate\Http\RedirectResponse;
@@ -24,13 +25,19 @@ class ParticipantRegistrationController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function show(TriviaEvent $event): Response
+    public function show(Request $request, TriviaEvent $event): Response
     {
         abort_unless(RegisterParticipant::isPubliclyAvailable($event), 404);
 
+        $available = RegisterParticipant::isOpenForEnrollment($event);
+        $user = $request->user();
+        $conflict = $available && $user !== null && ContestantEligibility::hasConflict($user, $event);
+
         return response()->view('participants.show', [
             'event' => $event,
-            'available' => RegisterParticipant::isOpenForEnrollment($event),
+            'available' => $available,
+            'conflictMessage' => $conflict ? ContestantEligibility::CONFLICT_MESSAGE : null,
+            'canWithdraw' => $conflict && $event->registrations()->where('user_id', $user->id)->exists(),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -38,13 +45,15 @@ class ParticipantRegistrationController extends Controller
     {
         abort_unless(RegisterParticipant::isPubliclyAvailable($event), 404);
         abort_unless(RegisterParticipant::isOpenForEnrollment($event), 422);
-        if (! $request->user()->hasVerifiedEmail()) {
+        $user = $request->user();
+        if (! $user->hasVerifiedEmail()) {
             return redirect()->guest(route('verification.notice'));
         }
 
         return response()->view('participants.register', [
             'event' => $event,
-            'registered' => $event->registrations()->where('user_id', $request->user()->id)->exists(),
+            'registered' => $event->registrations()->where('user_id', $user->id)->exists(),
+            'conflictMessage' => ContestantEligibility::hasConflict($user, $event) ? ContestantEligibility::CONFLICT_MESSAGE : null,
         ])->header('Cache-Control', 'private, no-store');
     }
 
