@@ -134,6 +134,8 @@ function fixture() {
         assert.equal(url, '/state');
         assert.equal(options.credentials, 'same-origin');
         assert.equal(options.cache, 'no-store');
+        assert.equal(options.headers.Accept, 'application/json');
+        assert.equal(options.headers['X-Requested-With'], 'XMLHttpRequest', 'background refreshes must not become navigation history');
         const headers = deferred();
         const request = { ignoreAbort: false, settled: false, body: null };
         const finish = () => {

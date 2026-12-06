@@ -30,13 +30,20 @@ class ParticipantLobbyController extends Controller
         });
     }
 
-    public function snapshot(Request $request, TriviaEvent $event, ParticipantLobby $lobby): JsonResponse
+    public function snapshot(Request $request, TriviaEvent $event, ParticipantLobby $lobby): JsonResponse|RedirectResponse
     {
-        return DB::transaction(function () use ($request, $event, $lobby): JsonResponse {
+        return DB::transaction(function () use ($request, $event, $lobby): JsonResponse|RedirectResponse {
             $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
+            $snapshot = $lobby->snapshot($request->user(), $event, ViewerTime::zone($request));
 
-            return response()->json($lobby->snapshot($request->user(), $event, ViewerTime::zone($request)))
-                ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+            // Background reads must not consume form errors or notices intended for
+            // the next page. Also recover browsers sent here by older cached clients.
+            $request->session()->reflash();
+            $response = $request->expectsJson()
+                ? response()->json($snapshot)
+                : redirect()->route('participants.lobby', $event);
+
+            return $response->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
         });
     }
 
