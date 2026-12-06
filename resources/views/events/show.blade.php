@@ -4,6 +4,7 @@
 @php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 <a href="{{ route('dashboard') }}">Back to dashboard</a>
 <h1 class="h2 my-4">{{ $event->name }}</h1>
+@include('events.invitation-results')
 <p>Status: {{ ucfirst($event->state->value) }}</p>
 @if ($event->scheduled_at)
     <p><strong>Scheduled start (event local time)</strong> @include('events.scheduled-start', ['eventTimeFirst' => true, 'showBothTimes' => true])</p>
@@ -123,12 +124,14 @@
     @endforeach
 </section>
 <section class="module-card">
-    <h2>Invite a co-host</h2>
+    <h2>Invite co-hosts</h2>
     <form method="POST" action="{{ route('events.invite', $event) }}">
         @csrf
-        <label for="email" class="form-label">Email address</label>
-        <input id="email" type="email" name="email" class="form-control mb-3" required maxlength="255" value="{{ old('email') }}">
-        <button class="btn btn-primary">Send invitation</button>
+        <input type="hidden" name="invitation_kind" value="host">
+        <label for="cohost-emails" class="form-label">Email addresses</label>
+        <textarea id="cohost-emails" name="email" class="form-control" rows="3" required maxlength="32768" aria-describedby="cohost-emails-help">{{ old('invitation_kind') === 'host' && is_string(old('email')) ? old('email') : '' }}</textarea>
+        <p id="cohost-emails-help" class="form-text">Separate email addresses with commas, semicolons, or line breaks. Up to 100 addresses per submission.</p>
+        <button class="btn btn-primary">Send invitations</button>
     </form>
     <h3 class="mt-4">Invitations</h3>
     @forelse ($event->invitations as $invitation)

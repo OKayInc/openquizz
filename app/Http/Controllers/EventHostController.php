@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Events\EventState;
 use App\Domain\Events\ManageHosts;
-use App\Domain\Identity\AccountRules;
+use App\Domain\Identity\InvitationRecipients;
 use App\Domain\Participants\ContestantEligibility;
 use App\Models\EventDeregistration;
 use App\Models\HostInvitation;
@@ -16,6 +16,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class EventHostController extends Controller
 {
@@ -93,12 +95,45 @@ class EventHostController extends Controller
     public function invite(Request $request, TriviaEvent $event, ManageHosts $hosts): RedirectResponse
     {
         Gate::authorize('inviteHost', $event);
-        $request->merge(['email' => AccountRules::email($request->string('email')->toString())]);
-        $input = $request->validate(['email' => ['required', 'email', 'max:255']]);
-        $invitation = $hosts->invite($request->user(), $event, $input['email']);
-        Notification::route('mail', $invitation->email)->notify(new HostInvited($event->name));
+        $addresses = InvitationRecipients::parse($request->input('email'));
+        $results = [];
+        $errors = [];
+        $retry = [];
+        $queued = 0;
+        foreach ($addresses as $email) {
+            try {
+                $invitation = $hosts->invite($request->user(), $event, $email);
+            } catch (ValidationException $exception) {
+                $errors[] = $email.' — '.implode(' ', $exception->validator->errors()->all());
+                $results[] = ['email' => $email, 'status' => 'Could not invite'];
+                $retry[] = $email;
 
-        return back()->with('status', 'Invitation sent. The recipient must verify their email and accept it.');
+                continue;
+            }
+
+            try {
+                Notification::route('mail', $invitation->email)->notify(
+                    new HostInvited($event->name, $invitation->id, $invitation->expires_at->getTimestamp())
+                );
+                $queued++;
+                $results[] = ['email' => $email, 'status' => 'Queued'];
+            } catch (Throwable $exception) {
+                report($exception);
+                $errors[] = $email.' — The invitation email could not be queued. Try this address again.';
+                $results[] = ['email' => $email, 'status' => 'Could not queue email'];
+                $retry[] = $email;
+            }
+        }
+
+        $response = redirect()->to(route('events.show', $event).'#invitation-results')
+            ->with('status', trans_choice('{0} No invitation emails queued.|{1} One invitation email queued.|[2,*] :count invitation emails queued.', $queued, ['count' => $queued]))
+            ->with('invitation_results', $results)
+            ->withInput(['email' => implode("\n", $retry), 'invitation_kind' => 'host']);
+        if ($errors !== []) {
+            $response->withErrors(['email' => $errors]);
+        }
+
+        return $response;
     }
 
     public function accept(Request $request, HostInvitation $invitation, ManageHosts $hosts): RedirectResponse
