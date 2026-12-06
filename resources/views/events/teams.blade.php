@@ -2,13 +2,15 @@
     @php($canManageTeams = $event->state === \App\Domain\Events\EventState::Scheduled && ! $event->payment_required)
     <section id="teams" class="module-card mb-4">
         <h2>Teams ({{ $teams->count() }})</h2>
-        <p>Participants can create a team or join one after registering. Assign registered participants using the roster below.</p>
+        <p>Participants can create or join a team after registering.
+            @if ($canManageTeams) To create a team for a participant, open <strong>Change team</strong> in the <a href="#participants">roster</a>. @endif
+        </p>
         @if ($canManageTeams)
             <form method="POST" action="{{ route('events.teams.store', $event) }}" class="row g-3 align-items-end mb-4">
                 @csrf
                 <div class="col-sm-8">
                     <label for="host-team-name" class="form-label">New team name</label>
-                    <input id="host-team-name" name="name" required maxlength="100" class="form-control" value="{{ is_string(old('name')) ? old('name') : '' }}">
+                    <input id="host-team-name" name="name" required maxlength="100" class="form-control" value="{{ $errors->has('name') && is_string(old('name')) ? old('name') : '' }}">
                 </div>
                 <div class="col-sm-4"><button class="btn btn-primary">Create team</button></div>
             </form>

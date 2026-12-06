@@ -75,6 +75,8 @@ Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::clas
         Route::patch('/check-in', [EventCheckInController::class, 'update'])->name('check-in.update');
         Route::patch('/registrations/{registration}/check-in', [EventCheckInController::class, 'mark'])->whereUuid('registration')->name('registrations.check-in');
         Route::patch('/registrations/{registration}/team', [EventTeamController::class, 'assign'])->whereUuid('registration')->name('registrations.team');
+        Route::post('/registrations/{registration}/team', [EventTeamController::class, 'createAndAssign'])
+            ->whereUuid('registration')->middleware('throttle:20,1')->name('registrations.team.create');
         Route::post('/teams', [EventTeamController::class, 'store'])->middleware('throttle:20,1')->name('teams.store');
         Route::patch('/teams/{team}', [EventTeamController::class, 'update'])->whereUuid('team')->name('teams.update');
         Route::delete('/teams/{team}', [EventTeamController::class, 'destroy'])->whereUuid('team')->name('teams.destroy');

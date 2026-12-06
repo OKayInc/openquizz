@@ -6,6 +6,7 @@ use App\Domain\Events\EventState;
 use App\Domain\Identity\AuditLog;
 use App\Domain\Participants\ManageTeams;
 use App\Domain\Participants\ParticipationMode;
+use App\Events\ParticipantLobbyChanged;
 use App\Models\EventRegistration;
 use App\Models\TriviaEvent;
 use App\Models\User;
@@ -13,6 +14,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -273,6 +275,121 @@ class TeamMembershipTest extends TestCase
         $this->assertDatabaseMissing('event_teams', ['id' => $first->id]);
         $this->assertDatabaseHas('event_registrations', ['id' => $registration->id, 'user_id' => $actor->id]);
         $this->assertDatabaseCount('event_deregistrations', 0);
+    }
+
+    public function test_hosts_can_create_the_first_team_from_a_roster_row_and_move_only_the_selected_member_to_a_new_team(): void
+    {
+        $this->withoutVite();
+        $event = $this->event(['id' => (string) Str::uuid()]);
+        $cohost = User::factory()->create();
+        $event->hosts()->attach($cohost);
+        $first = $this->registration(User::factory()->create(), $event);
+        $second = $this->registration(User::factory()->create(), $event);
+        $this->actingAs($event->creator)->get(route('events.show', $event))
+            ->assertOk()->assertSeeText('Create team and assign');
+        $this->post(route('events.registrations.team.create', [$event, $first]), ['name' => 'Original team'])
+            ->assertRedirect(route('events.show', $event).'#participants')->assertSessionHasNoErrors();
+        $original = $event->teams()->sole();
+        $this->assertSame($first->id, $original->registrations()->sole()->id);
+        (new ManageTeams)->join($second->user, $event, $original->join_token);
+        $event->registrations()->update(['checked_in_at' => now(), 'checked_in_by' => $event->created_by]);
+        Event::fake([ParticipantLobbyChanged::class]);
+
+        $this->actingAs($cohost)->post(route('events.registrations.team.create', [$event, $second]), ['name' => 'New   Jays'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $created = $event->teams()->where('name', 'New Jays')->sole();
+        $this->assertTrue(Str::isUuid($created->id, 7));
+        $this->assertSame($cohost->id, $created->created_by);
+        $this->assertSame($second->id, $created->registrations()->sole()->id);
+        $this->assertNull($second->refresh()->checked_in_at);
+        $this->assertNull($second->checked_in_by);
+        $this->assertSame($first->id, $original->registrations()->sole()->id);
+        $this->assertNotNull($first->refresh()->checked_in_at);
+        $this->assertDatabaseCount('event_registrations', 2);
+        $this->assertDatabaseHas('audit_entries', ['action' => 'team.created', 'actor_id' => $cohost->id, 'trivia_event_id' => $event->id]);
+        $this->assertDatabaseHas('audit_entries', ['action' => 'team.assigned', 'actor_id' => $cohost->id, 'subject_user_id' => $second->user_id]);
+        Event::assertDispatchedTimes(ParticipantLobbyChanged::class, 1);
+        $this->actingAs($second->user)->getJson(route('participants.lobby.snapshot', $event))
+            ->assertOk()->assertJsonPath('team.id', $created->id)->assertJsonPath('registration.checked_in_at', null);
+    }
+
+    public function test_a_duplicate_name_preserves_team_and_attendance_and_returns_errors_to_the_correct_roster_row(): void
+    {
+        $this->withoutVite();
+        $session = app('session.store');
+        $this->withCookie($session->getName(), $session->getId());
+        $event = $this->event();
+        foreach (User::factory()->count(20)->create(['name' => 'Earlier participant']) as $user) {
+            $this->registration($user, $event);
+        }
+        $participant = User::factory()->create(['name' => 'Last participant']);
+        $registration = $this->registration($participant, $event);
+        $this->registration(User::factory()->create(['name' => 'Last teammate']), $event);
+        $original = (new ManageTeams)->create($participant, $event, 'Blue Jays');
+        $registration->refresh()->forceFill(['checked_in_at' => now(), 'checked_in_by' => $event->created_by])->save();
+        $time = $registration->fresh()->checked_in_at;
+        $roster = route('events.show', ['event' => $event, 'participants_page' => 2]);
+        Event::fake([ParticipantLobbyChanged::class]);
+
+        $this->actingAs($event->creator)->post(route('events.registrations.team.create', [$event, $registration]), [
+            'name' => 'BLUE   JAYS', 'participants_page' => 2,
+        ])->assertRedirect($roster.'#participants')->assertSessionHasErrorsIn('createTeamFor-'.$registration->id, 'name');
+        $page = $this->get($roster)->assertOk()->assertSeeText('A team with this name already exists in this event.');
+        $this->assertSame(1, substr_count($page->getContent(), 'value="BLUE   JAYS"'));
+        $this->assertDatabaseCount('event_teams', 1);
+        $this->assertSame($original->id, $registration->refresh()->event_team_id);
+        $this->assertEquals($time, $registration->checked_in_at);
+        $this->assertSame($event->created_by, $registration->checked_in_by);
+        $this->assertDatabaseMissing('audit_entries', ['action' => 'team.assigned']);
+        Event::assertNotDispatched(ParticipantLobbyChanged::class);
+    }
+
+    public function test_roster_team_creation_requires_event_authority_an_eligible_local_registration_and_an_open_team_event(): void
+    {
+        $this->withoutVite();
+        $event = $this->event();
+        $other = $this->event();
+        $participant = User::factory()->create();
+        $registration = $this->registration($participant, $event);
+        $foreign = $this->registration($participant, $other);
+        $conflict = $this->registration($event->creator, $event);
+        $url = route('events.registrations.team.create', [$event, $registration]);
+        $payload = ['name' => 'New team'];
+        $this->actingAs($participant)->post($url, $payload)->assertForbidden();
+        $this->actingAs($other->creator)->post($url, $payload)->assertForbidden();
+        $this->actingAs($event->creator)->post(route('events.registrations.team.create', [$event, $foreign]), $payload)->assertNotFound();
+        $this->post(route('events.registrations.team.create', [$event, $conflict]), $payload)->assertForbidden();
+        $this->post(route('events.registrations.team.create', [$event, (string) Str::uuid7()]), $payload)->assertNotFound();
+        foreach ([
+            ['payment_required' => true],
+            ['payment_required' => false, 'participation_mode' => ParticipationMode::Individual],
+            ['participation_mode' => ParticipationMode::Team, 'state' => EventState::Completed],
+        ] as $changes) {
+            $event->forceFill($changes)->save();
+            $this->post($url, $payload)->assertUnprocessable();
+            $this->get(route('events.show', $event))->assertOk()->assertDontSeeText('Create team and assign');
+        }
+        $this->assertDatabaseCount('event_teams', 0);
+        $this->assertNull($registration->fresh()->event_team_id);
+    }
+
+    public function test_a_registered_system_owner_using_the_roster_assigns_the_selected_participant_only(): void
+    {
+        $event = $this->event();
+        $owner = User::factory()->owner()->create();
+        $ownerRegistration = $this->registration($owner, $event);
+        $participant = $this->registration(User::factory()->create(), $event);
+        $ownTeam = (new ManageTeams)->create($owner, $event, 'My contestant team', $ownerRegistration->id);
+        $ownerRegistration->refresh()->forceFill(['checked_in_at' => now(), 'checked_in_by' => $owner->id])->save();
+
+        $this->actingAs($owner)->post(route('events.registrations.team.create', [$event, $participant]), ['name' => 'Their team'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $created = $event->teams()->where('name', 'Their team')->sole();
+        $this->assertSame($participant->id, $created->registrations()->sole()->id);
+        $this->assertSame($ownTeam->id, $ownerRegistration->refresh()->event_team_id);
+        $this->assertNotNull($ownerRegistration->checked_in_at);
     }
 
     public function test_rotating_a_team_link_expires_the_old_link_and_membership_is_required_to_rotate_it(): void

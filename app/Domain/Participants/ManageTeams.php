@@ -32,16 +32,7 @@ final class ManageTeams
                 }
             }
 
-            [$name, $key] = $this->name($event, $name);
-            $team = new EventTeam;
-            $team->event()->associate($event);
-            $team->creator()->associate($actor);
-            $team->name = $name;
-            $team->name_key = $key;
-            $team->join_token = bin2hex(random_bytes(32));
-            $team->save();
-            AuditLog::record('team.created', $actor, $event);
-
+            $team = $this->createTeam($actor, $event, $name);
             if ($joinsTeam) {
                 $this->membership($actor, $event, $registration, $team, 'team.joined');
             }
@@ -98,6 +89,20 @@ final class ManageTeams
             if ($this->membership($actor, $event, $registration, $team, $team === null ? 'team.unassigned' : 'team.assigned')) {
                 LobbyUpdates::notify($event);
             }
+        });
+    }
+
+    public function createAndAssign(User $actor, TriviaEvent $event, string $registrationId, string $name): void
+    {
+        DB::transaction(function () use ($actor, $event, $registrationId, $name): void {
+            [$event, $actor] = $this->lockEvent($actor, $event);
+            Gate::forUser($actor)->authorize('manage', $event);
+            $registration = $event->registrations()->with('user')->findOrFail($registrationId);
+            $this->eligible($registration->user, $event);
+
+            $team = $this->createTeam($actor, $event, $name);
+            $this->membership($actor, $event, $registration, $team, 'team.assigned');
+            LobbyUpdates::notify($event);
         });
     }
 
@@ -182,6 +187,21 @@ final class ManageTeams
     {
         abort_unless($participant->hasVerifiedEmail(), 403, 'The participant must verify their email address before joining a team.');
         abort_if(ContestantEligibility::hasConflict($participant, $event), 403, ContestantEligibility::CONFLICT_MESSAGE);
+    }
+
+    private function createTeam(User $actor, TriviaEvent $event, string $name): EventTeam
+    {
+        [$name, $key] = $this->name($event, $name);
+        $team = new EventTeam;
+        $team->event()->associate($event);
+        $team->creator()->associate($actor);
+        $team->name = $name;
+        $team->name_key = $key;
+        $team->join_token = bin2hex(random_bytes(32));
+        $team->save();
+        AuditLog::record('team.created', $actor, $event);
+
+        return $team;
     }
 
     /** @return array{string, string} */

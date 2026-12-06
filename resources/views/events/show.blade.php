@@ -90,17 +90,34 @@
                                 <td>
                                     <span>{{ $registration->team_name ?? 'No team yet' }}</span>
                                     @if ($canCheckIn && $registration->conflicting_user_id === null)
-                                        <details class="mt-2">
+                                        @php($createTeamErrors = $errors->getBag('createTeamFor-'.$registration->id))
+                                        <details class="mt-2" @if ($createTeamErrors->any()) open @endif>
                                             <summary class="btn btn-sm btn-outline-primary">Change team<span class="visually-hidden"> for {{ $registration->participant_name }}</span></summary>
-                                            <form method="POST" action="{{ route('events.registrations.team', [$event, $registration->id]) }}" class="mt-2">
+                                            @if ($teams->isNotEmpty())
+                                                <form method="POST" action="{{ route('events.registrations.team', [$event, $registration->id]) }}" class="mt-2">
+                                                    @csrf
+                                                    @method('PATCH')
+                                                    <label for="assign-team-{{ $registration->id }}" class="form-label">Existing team<span class="visually-hidden"> for {{ $registration->participant_name }}</span></label>
+                                                    <select id="assign-team-{{ $registration->id }}" name="team_id" class="form-select form-select-sm mb-2">
+                                                        <option value="">No team</option>
+                                                        @foreach ($teams as $team)<option value="{{ $team->id }}" @selected($registration->event_team_id === $team->id)>{{ $team->name }}</option>@endforeach
+                                                    </select>
+                                                    <button class="btn btn-sm btn-primary">Save team</button>
+                                                </form>
+                                            @endif
+                                            <form method="POST" action="{{ route('events.registrations.team.create', [$event, $registration->id]) }}" class="mt-3">
                                                 @csrf
-                                                @method('PATCH')
-                                                <label class="visually-hidden" for="assign-team-{{ $registration->id }}">Team for {{ $registration->participant_name }}</label>
-                                                <select id="assign-team-{{ $registration->id }}" name="team_id" class="form-select form-select-sm mb-2">
-                                                    <option value="">No team</option>
-                                                    @foreach ($teams as $team)<option value="{{ $team->id }}" @selected($registration->event_team_id === $team->id)>{{ $team->name }}</option>@endforeach
-                                                </select>
-                                                <button class="btn btn-sm btn-primary">Save team</button>
+                                                @if ($registrations->currentPage() > 1)
+                                                    <input type="hidden" name="participants_page" value="{{ $registrations->currentPage() }}">
+                                                @endif
+                                                <label for="new-team-{{ $registration->id }}" class="form-label">New team name<span class="visually-hidden"> for {{ $registration->participant_name }}</span></label>
+                                                <input id="new-team-{{ $registration->id }}" name="name" class="form-control form-control-sm mb-2" required maxlength="100"
+                                                    value="{{ $createTeamErrors->any() && is_string(old('name')) ? old('name') : '' }}"
+                                                    @if ($createTeamErrors->has('name')) aria-invalid="true" aria-describedby="new-team-error-{{ $registration->id }}" @endif>
+                                                @if ($createTeamErrors->has('name'))
+                                                    <p id="new-team-error-{{ $registration->id }}" class="text-danger small mb-2" role="alert">{{ $createTeamErrors->first('name') }}</p>
+                                                @endif
+                                                <button class="btn btn-sm btn-primary" type="submit">Create team and assign<span class="visually-hidden"> {{ $registration->participant_name }}</span></button>
                                             </form>
                                         </details>
                                     @endif
