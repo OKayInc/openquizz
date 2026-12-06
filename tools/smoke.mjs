@@ -77,8 +77,8 @@ function httpSession() {
     const jar = new Map();
     let token;
     return {
-        async request(path, { method = 'GET', json, form } = {}) {
-            const headers = { Accept: json === undefined ? 'text/html' : 'application/json' };
+        async request(path, { method = 'GET', json, form, headers: requestHeaders = {} } = {}) {
+            const headers = { Accept: json === undefined ? 'text/html' : 'application/json', ...requestHeaders };
             if (jar.size) headers.Cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
             if (token) headers['X-CSRF-TOKEN'] = token;
             if (json !== undefined) headers['Content-Type'] = 'application/json';
@@ -147,8 +147,12 @@ echo json_encode($result, JSON_THROW_ON_ERROR);
     const lobbyPage = await participantHttp.request(participantFixture.lobby);
     assert.equal(lobbyPage.status, 200, await lobbyPage.text());
     assert.match(lobbyPage.headers.get('cache-control'), /no-store/);
+    const browserVisit = await participantHttp.request(participantFixture.snapshot);
+    assert.equal(browserVisit.status, 302, 'Opening the state URL in a browser must recover to the lobby.');
+    assert.equal(browserVisit.headers.get('location'), new URL(participantFixture.lobby, base).href);
+    const poll = { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } };
     const snapshot = async () => {
-        const response = await participantHttp.request(participantFixture.snapshot, { json: undefined });
+        const response = await participantHttp.request(participantFixture.snapshot, poll);
         assert.equal(response.status, 200, 'Participant must receive its authoritative lobby state.');
         assert.match(response.headers.get('cache-control'), /no-store/);
         const value = await response.json();
@@ -234,6 +238,7 @@ echo json_encode($result, JSON_THROW_ON_ERROR);
     });
     assert.equal(withdrawal.status, 302, await withdrawal.text());
     assert.equal((await participantHttp.request(participantFixture.snapshot)).status, 404);
+    assert.equal((await participantHttp.request(participantFixture.snapshot, poll)).status, 404);
     const afterWithdrawal = await participantHttp.request('/broadcasting/auth', {
         method: 'POST', json: { socket_id: '123.456', channel_name: privateChannel },
     });
