@@ -1,4 +1,4 @@
-name: M0 checks
+name: OpenQuizz checks
 on: [push, pull_request]
 permissions:
   contents: read
@@ -55,3 +55,49 @@ jobs:
           done
           php artisan trivia:doctor
           npm run smoke
+
+  mariadb-concurrency:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-only
+          MARIADB_DATABASE: trivia_test_m3_concurrency
+          MARIADB_USER: trivia_ci
+          MARIADB_PASSWORD: ci-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mariadb
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: trivia_test_m3_concurrency
+      DB_USERNAME: trivia_ci
+      DB_PASSWORD: ci-only
+      TRIVIA_MARIADB_CONCURRENCY: '1'
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.3'
+          extensions: curl, dom, fileinfo, mbstring, pdo_mysql, pcntl, posix, xml, zip
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - name: Exercise MariaDB locking against a disposable database only
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          php artisan migrate --force
+          php artisan test tests/Integration/MariaDbConcurrencyTest.php
