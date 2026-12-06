@@ -70,7 +70,7 @@ class ParticipantRegistrationController extends Controller
         $input = $request->validate(['password' => ['nullable', 'string', 'max:72']]);
         $registration->enroll($request->user(), $event, $input['password'] ?? null);
 
-        return redirect()->route('participants.form', $event)->with('status', 'You are registered for this event.');
+        return redirect()->to(ParticipantEntryController::afterRegistration($request, $event))->with('status', 'You are registered for this event.');
     }
 
     public function destroy(Request $request, TriviaEvent $event, DeregisterParticipants $deregistration): RedirectResponse

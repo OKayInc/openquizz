@@ -9,6 +9,7 @@
         <p><strong>Scheduled start (your time)</strong> @include('events.scheduled-start', ['showBothTimes' => true])</p>
     @endif
     <p>Register as {{ auth()->user()->name }}. This invitation expires {{ \App\Support\ViewerTime::format($invitation->expires_at, $viewerTimezone) }}.</p>
+    @if ($event->participation_mode === \App\Domain\Participants\ParticipationMode::Team)<p>After accepting, create or join a team from your participant lobby.</p>@endif
     <form method="POST" action="{{ $invitation->reviewUrl() }}">
         @csrf
         @if ($event->admissionRules()->passwordRequired)

@@ -36,6 +36,7 @@ class TriviaEvent extends Model
             'scheduled_at' => 'immutable_datetime',
             'visibility' => EventVisibility::class,
             'payment_required' => 'boolean',
+            'check_in_open' => 'boolean',
             'refund_terms' => 'array',
             'admission_price_minor' => 'integer',
             'published_at' => 'immutable_datetime',
@@ -90,6 +91,11 @@ class TriviaEvent extends Model
     public function registrations(): HasMany
     {
         return $this->hasMany(EventRegistration::class);
+    }
+
+    public function teams(): HasMany
+    {
+        return $this->hasMany(EventTeam::class);
     }
 
     public function invitations(): HasMany

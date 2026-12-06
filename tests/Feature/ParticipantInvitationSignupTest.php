@@ -44,7 +44,7 @@ class ParticipantInvitationSignupTest extends TestCase
         $this->get($verification->toMail($user)->actionUrl)->assertRedirect($url);
         $this->get($url)->assertOk()->assertSeeText($event->name)->assertSeeText('2027-07-15 14:30 America/Toronto');
         $this->assertDatabaseCount('event_registrations', 0);
-        $this->post($url)->assertRedirect(route('participants.form', $event));
+        $this->post($url)->assertRedirect(route('participants.lobby', $event));
         $this->assertDatabaseHas('event_registrations', ['trivia_event_id' => $event->id, 'user_id' => $user->id]);
     }
 

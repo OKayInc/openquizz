@@ -53,6 +53,7 @@ final class DeregisterParticipants
             $at = now()->toImmutable();
             $this->checkRefundQuote($event, $refundQuote, $at);
             $this->recordRemoval($actor, $event, $entry, $actor, 'self', $at);
+            LobbyUpdates::notify($event);
 
             return true;
         });
@@ -66,6 +67,7 @@ final class DeregisterParticipants
             $at = now()->toImmutable();
             $this->checkRefundQuote($event, $refundQuote, $at);
             $this->recordRemoval($actor, $event, $entry, $entry->user, 'host', $at);
+            LobbyUpdates::notify($event);
         });
     }
 
@@ -82,6 +84,9 @@ final class DeregisterParticipants
             $entries = $event->registrations()->with('user:id');
             foreach ($entries->lazyById(200) as $entry) {
                 $this->recordRemoval($actor, $event, $entry, $entry->user, 'host', $at);
+            }
+            if ($preview['count'] > 0) {
+                LobbyUpdates::notify($event);
             }
 
             return $preview['count'];

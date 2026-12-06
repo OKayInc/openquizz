@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Domain\Participants\ParticipantCheckIn;
+use App\Domain\Participants\ParticipantLobby;
+use App\Models\TriviaEvent;
+use App\Support\ViewerTime;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+
+class ParticipantLobbyController extends Controller
+{
+    public function show(Request $request, TriviaEvent $event, ParticipantLobby $lobby): Response
+    {
+        return DB::transaction(function () use ($request, $event, $lobby): Response {
+            $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
+            $registration = $lobby->registration($request->user(), $event)->load('team');
+
+            return response()->view('participants.lobby', [
+                'event' => $event,
+                'registration' => $registration,
+                'snapshot' => $lobby->snapshot($request->user(), $event, ViewerTime::zone($request)),
+                'stateUrl' => route('participants.lobby.snapshot', $event),
+                'realtime' => [...config('trivia.reverb_public'), 'channel' => 'events.'.$event->id.'.participants'],
+            ])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+        });
+    }
+
+    public function snapshot(Request $request, TriviaEvent $event, ParticipantLobby $lobby): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $event, $lobby): JsonResponse {
+            $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
+
+            return response()->json($lobby->snapshot($request->user(), $event, ViewerTime::zone($request)))
+                ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+        });
+    }
+
+    public function checkIn(Request $request, TriviaEvent $event, ParticipantCheckIn $checkIn): RedirectResponse
+    {
+        $input = $request->validate([
+            'registration_id' => ['required', 'uuid'],
+            'expected_team_id' => ['present', 'nullable', 'uuid'],
+            'confirm_check_in' => ['accepted'],
+        ]);
+        $checkIn->checkIn($request->user(), $event, $input['registration_id'], $input['expected_team_id']);
+
+        return redirect()->route('participants.lobby', $event)->with('status', 'You are checked in.');
+    }
+}

@@ -3,6 +3,7 @@
 namespace App\Domain\Events;
 
 use App\Domain\Identity\AuditLog;
+use App\Domain\Participants\LobbyUpdates;
 use App\Domain\Shared\InvalidTransition;
 use App\Models\TriviaEvent;
 use App\Models\User;
@@ -44,11 +45,15 @@ final readonly class PublishEvent
                 if ($event->registrations()->exists()) {
                     throw ValidationException::withMessages(['publication' => 'An event with participant registrations cannot return to draft.']);
                 }
+                if ($event->teams()->exists()) {
+                    throw ValidationException::withMessages(['publication' => 'Disband the event teams before returning this event to draft.']);
+                }
                 $event->published_at = null;
             }
 
             if ($event->state === EventState::Scheduled) {
                 $event->participantInvitations()->where('status', 'pending')->update(['status' => 'revoked']);
+                $event->check_in_open = false;
             }
             $event->state = $next;
             $event->save();
@@ -57,6 +62,7 @@ final readonly class PublishEvent
                 'return_to_draft' => 'event.returned_to_draft',
                 'cancel' => 'event.cancelled',
             }, $actor, $event);
+            LobbyUpdates::notify($event);
         });
     }
 }

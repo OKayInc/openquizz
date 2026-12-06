@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Domain\Events\EventState;
 use App\Domain\Events\EventVisibility;
 use App\Domain\Events\ManageHosts;
-use App\Domain\Participants\ParticipationMode;
 use App\Models\TriviaEvent;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -137,7 +136,7 @@ class ParticipantRegistrationTest extends TestCase
 
         $this->actingAs($user)->get(route('participants.form', $event))->assertOk()
             ->assertSeeText('Register for event');
-        $this->post(route('participants.store', $event))->assertRedirect(route('participants.form', $event));
+        $this->post(route('participants.store', $event))->assertRedirect(route('participants.lobby', $event));
         $this->assertDatabaseHas('event_registrations', [
             'trivia_event_id' => $event->id,
             'user_id' => $user->id,
@@ -156,7 +155,7 @@ class ParticipantRegistrationTest extends TestCase
         $this->assertDatabaseMissing('event_registrations', ['trivia_event_id' => $hosted->id, 'user_id' => $owner->id]);
 
         $this->get(route('participants.show', $other))->assertOk()->assertSeeText('Continue to registration');
-        $this->post(route('participants.store', $other))->assertRedirect(route('participants.form', $other));
+        $this->post(route('participants.store', $other))->assertRedirect(route('participants.lobby', $other));
         $this->assertDatabaseHas('event_registrations', ['trivia_event_id' => $other->id, 'user_id' => $owner->id]);
     }
 
@@ -235,7 +234,6 @@ class ParticipantRegistrationTest extends TestCase
         foreach ([
             ['payment_required' => true, 'admission_price_minor' => 1000, 'admission_currency' => 'CAD'],
             ['payment_required' => true, 'admission_price_minor' => 1000, 'admission_currency' => 'CAD', 'password_hash' => Hash::make('event-secret-password')],
-            ['participation_mode' => ParticipationMode::Team],
         ] as $attributes) {
             $event = $this->scheduled($attributes);
             $this->get(route('participants.form', $event))->assertStatus(422);

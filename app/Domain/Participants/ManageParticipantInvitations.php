@@ -24,7 +24,7 @@ final class ManageParticipantInvitations
         return DB::transaction(function () use ($actor, $event, $email): ParticipantInvitation {
             $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
             Gate::forUser($actor->fresh())->authorize('manage', $event);
-            abort_unless(self::supports($event), 422, 'Participant invitations are available for scheduled, free individual events.');
+            abort_unless(self::supports($event), 422, 'Participant invitations are available for scheduled, free events.');
 
             $email = AccountRules::email($email);
             $recipient = User::where('email', $email)->first();
