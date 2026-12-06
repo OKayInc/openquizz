@@ -244,6 +244,7 @@ echo json_encode($result, JSON_THROW_ON_ERROR);
         fixturePhp(String.raw`
 Illuminate\Support\Facades\DB::transaction(function () use ($input): void {
     Illuminate\Support\Facades\DB::table('audit_entries')->where('trivia_event_id', $input['event_id'])->delete();
+    Illuminate\Support\Facades\DB::table('event_deregistrations')->where('trivia_event_id', $input['event_id'])->delete();
     App\Models\TriviaEvent::whereKey($input['event_id'])->delete();
     Illuminate\Support\Facades\DB::table('sessions')->whereIn('user_id', [$input['host_id'], $input['user_id']])->delete();
     App\Models\User::whereIn('id', [$input['host_id'], $input['user_id']])->delete();

@@ -121,6 +121,7 @@ The explicit fixture seeder refuses production execution, even with `--force`.
 composer validate --strict
 php artisan test
 composer lint
+npm run test:client
 npm run build
 php artisan view:cache
 ```

@@ -91,7 +91,9 @@ class ParticipantCheckInTest extends TestCase
 
         $this->actingAs($participant)->postJson($url, $input)->assertUnprocessable();
         $event->forceFill(['check_in_open' => true])->save();
-        $this->postJson($url, ['registration_id' => $registration->id])->assertUnprocessable();
+        $this->postJson($url, ['registration_id' => $registration->id, 'expected_team_id' => null])->assertUnprocessable();
+        $this->postJson($url, ['registration_id' => $registration->id, 'confirm_check_in' => 1])
+            ->assertUnprocessable()->assertJsonValidationErrors('expected_team_id');
         $this->postJson($url, ['registration_id' => $otherRegistration->id, 'confirm_check_in' => 1, 'expected_team_id' => null])->assertNotFound();
         $this->assertNull($registration->fresh()->checked_in_at);
         $this->assertNull($otherRegistration->fresh()->checked_in_at);
@@ -149,7 +151,7 @@ class ParticipantCheckInTest extends TestCase
         $this->post($self, $input)->assertSessionHasNoErrors();
         $this->assertNotNull($registration->fresh()->checked_in_at);
 
-        app(ManageTeams::class)->leave($participant, $event, $registration->id);
+        app(ManageTeams::class)->leave($participant, $event, $registration->id, $team->id);
         $this->assertNull($registration->fresh()->checked_in_at);
         $this->assertNull($registration->fresh()->checked_in_by);
         $this->assertNull($registration->fresh()->event_team_id);

@@ -30,7 +30,7 @@ jobs:
           composer validate --strict
           php artisan test
           vendor/bin/pint --test
-      - run: npm ci && npm run build
+      - run: npm ci && npm run test:client && npm run build
       - name: Live Redis and Reverb check
         if: matrix.php == '8.3'
         env:

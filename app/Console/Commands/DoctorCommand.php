@@ -58,8 +58,12 @@ class DoctorCommand extends Command
             if (! Schema::hasColumn('trivia_events', 'timezone') || ! Schema::hasColumn('users', 'timezone')) {
                 throw new RuntimeException('Missing time zone migration.');
             }
-            if (! Schema::hasColumns('event_registrations', ['id', 'trivia_event_id', 'user_id', 'created_at', 'updated_at'])) {
+            if (! Schema::hasColumns('event_registrations', ['id', 'trivia_event_id', 'user_id', 'event_team_id', 'checked_in_at', 'checked_in_by', 'created_at', 'updated_at'])) {
                 throw new RuntimeException('Missing M3 migration.');
+            }
+            if (! Schema::hasColumns('event_teams', ['id', 'trivia_event_id', 'name', 'name_key', 'created_by', 'join_token'])
+                || ! Schema::hasColumn('trivia_events', 'check_in_open')) {
+                throw new RuntimeException('Missing teams and check-in migration.');
             }
             if (! Schema::hasColumns('participant_invitations', ['id', 'trivia_event_id', 'email', 'invited_by', 'status', 'expires_at'])) {
                 throw new RuntimeException('Missing participant invitation migration.');
