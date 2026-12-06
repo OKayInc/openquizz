@@ -149,7 +149,7 @@ if (panel) {
             const response = await fetch(config.stateUrl, {
                 credentials: 'same-origin',
                 cache: 'no-store',
-                headers: { Accept: 'application/json' },
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 signal: requestController.signal,
             });
             if (!active || denied || !navigator.onLine || startedInLifecycle !== lifecycle) return;
