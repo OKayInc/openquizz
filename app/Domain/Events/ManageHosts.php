@@ -116,6 +116,7 @@ final class ManageHosts
             }
             $event->hosts()->detach($host->id);
             $event->invitations()->where('invited_by', $host->id)->where('status', 'pending')->update(['status' => 'cancelled']);
+            $event->participantInvitations()->where('invited_by', $host->id)->where('status', 'pending')->update(['status' => 'revoked']);
             AuditLog::record('host.removed', $actor, $event, $host);
         });
     }

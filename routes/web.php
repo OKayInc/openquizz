@@ -9,6 +9,7 @@ use App\Http\Controllers\EventQuestionMediaController;
 use App\Http\Controllers\EventQuestionReuseController;
 use App\Http\Controllers\EventSettingsController;
 use App\Http\Controllers\FoundationController;
+use App\Http\Controllers\ParticipantInvitationController;
 use App\Http\Controllers\ParticipantRegistrationController;
 use App\Http\Controllers\SystemUserController;
 use App\Http\Middleware\EnsureLocalDiagnostics;
@@ -31,6 +32,10 @@ Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::clas
 });
 
 Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::class])->group(function (): void {
+    Route::get('/participant-invitations/{invitation}', [ParticipantInvitationController::class, 'show'])
+        ->middleware('signed')->whereUuid('invitation')->name('participant-invitations.show');
+    Route::post('/participant-invitations/{invitation}', [ParticipantInvitationController::class, 'accept'])
+        ->middleware(['signed', 'throttle:8,1'])->whereUuid('invitation')->name('participant-invitations.accept');
     Route::get('/dashboard', [EventHostController::class, 'dashboard'])->name('dashboard');
     Route::post('/events', [EventHostController::class, 'store'])->middleware('throttle:20,1')->name('events.store');
     Route::get('/events/{event}', [EventHostController::class, 'show'])->name('events.show')->whereUuid('event');
@@ -47,6 +52,10 @@ Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::clas
     Route::post('/invitations/{invitation}/decline', [EventHostController::class, 'decline'])->name('invitations.decline')->whereUuid('invitation');
 
     Route::prefix('/events/{event}')->whereUuid('event')->name('events.')->group(function (): void {
+        Route::post('/participant-invitations', [ParticipantInvitationController::class, 'store'])
+            ->middleware('throttle:10,1')->name('participant-invitations.store');
+        Route::delete('/participant-invitations/{invitation}', [ParticipantInvitationController::class, 'destroy'])
+            ->whereUuid('invitation')->name('participant-invitations.destroy');
         Route::get('/registrations/clear', [EventParticipantController::class, 'confirmClear'])->name('registrations.confirm-clear');
         Route::delete('/registrations', [EventParticipantController::class, 'clear'])->name('registrations.clear');
         Route::delete('/registrations/{registration}', [EventParticipantController::class, 'destroy'])->whereUuid('registration')->name('registrations.destroy');

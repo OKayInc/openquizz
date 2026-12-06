@@ -38,6 +38,7 @@
         <p class="mb-0 text-secondary">Public registration is unavailable for this event.</p>
     @endif
 </section>
+@include('events.participant-invitations')
 <section id="participants" class="module-card mb-4">
     <h2>Registered participants ({{ $registrations->total() }})</h2>
     @php($canDeregister = $event->state === \App\Domain\Events\EventState::Scheduled)

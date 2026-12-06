@@ -61,6 +61,9 @@ class DoctorCommand extends Command
             if (! Schema::hasColumns('event_registrations', ['id', 'trivia_event_id', 'user_id', 'created_at', 'updated_at'])) {
                 throw new RuntimeException('Missing M3 migration.');
             }
+            if (! Schema::hasColumns('participant_invitations', ['id', 'trivia_event_id', 'email', 'invited_by', 'status', 'expires_at'])) {
+                throw new RuntimeException('Missing participant invitation migration.');
+            }
             if (! Schema::hasColumns('trivia_events', ['refund_policy', 'refund_terms'])
                 || ! Schema::hasColumns('event_deregistrations', ['id', 'registration_id', 'trivia_event_id', 'user_id', 'removed_by', 'removal_kind', 'refund_policy', 'refund_terms', 'refund_basis_points', 'event_scheduled_at', 'refund_status', 'created_at', 'updated_at'])) {
                 throw new RuntimeException('Missing deregistration and refund policy migration.');
