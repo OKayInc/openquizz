@@ -24,6 +24,9 @@ class ParticipantTeamController extends Controller
         $input = $request->validate([
             'token' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'],
             'registration_id' => ['required', 'uuid'],
+        ], [
+            'token.required' => 'Enter the team join code shared by a teammate.',
+            'token.regex' => 'Enter the 64-character team join code. If you received an invitation link, open it in your browser instead.',
         ]);
         $teams->join($request->user(), $event, $input['token'], $input['registration_id']);
         $request->session()->forget('pending_team.'.$event->id);

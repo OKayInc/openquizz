@@ -21,6 +21,9 @@ class LobbyNavigationTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
+        // Simulate one browser session across HTML requests and same-origin JSON polls.
+        $session = app('session.store');
+        $this->withCookie($session->getName(), $session->getId())->withCredentials();
         Event::fake([ParticipantLobbyChanged::class]);
     }
 
@@ -47,8 +50,8 @@ class LobbyNavigationTest extends TestCase
         $this->post($join, ['token' => 'not-a-team-code', 'registration_id' => $registration->id])
             ->assertRedirect($lobby)->assertSessionHasErrors('token')
             ->assertSessionHasInput('token', 'not-a-team-code');
-        $message = session('errors')->first('token');
-        $this->get($lobby)->assertOk()->assertSeeText($message)
+        $this->get($lobby)->assertOk()
+            ->assertSeeText('Enter the 64-character team join code. If you received an invitation link, open it in your browser instead.')
             ->assertSee('value="not-a-team-code"', escape: false);
         $this->assertNull($registration->fresh()->event_team_id);
 
@@ -186,7 +189,7 @@ class LobbyNavigationTest extends TestCase
             ['POST', route('participants.check-in', $event), $registrationInput + ['expected_team_id' => null, 'confirm_check_in' => 0], 'confirm_check_in'],
         ] as [$method, $url, $input, $field]) {
             $this->get($otherLobby)->assertOk()->assertSessionHas('_previous.url', $otherLobby);
-            $this->call($method, $url, $input)->assertRedirect($lobby)->assertSessionHasErrors($field);
+            $this->{strtolower($method)}($url, $input)->assertRedirect($lobby)->assertSessionHasErrors($field);
             $this->get($lobby)->assertOk()->assertSeeText('Please correct the following:');
 
             $this->get($otherLobby)->assertOk();
