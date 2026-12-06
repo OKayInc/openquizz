@@ -8,6 +8,7 @@ use App\Models\TriviaEvent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class EventTeamController extends Controller
 {
@@ -54,6 +55,26 @@ class EventTeamController extends Controller
         $teams->assign($request->user(), $event, $registration, $input['team_id'] ?? null);
 
         return redirect()->to(route('events.show', $event).'#participants')->with('status', 'Team membership updated. Check in again after changing teams.');
+    }
+
+    public function createAndAssign(Request $request, TriviaEvent $event, string $registration, ManageTeams $teams): RedirectResponse
+    {
+        Gate::authorize('manage', $event);
+        $parameters = ['event' => $event];
+        $page = filter_var($request->input('participants_page'), FILTER_VALIDATE_INT);
+        if ($page > 1) {
+            $parameters['participants_page'] = $page;
+        }
+        $roster = route('events.show', $parameters).'#participants';
+
+        try {
+            $input = $request->validate(['name' => ['required', 'string', 'max:100']]);
+            $teams->createAndAssign($request->user(), $event, $registration, $input['name']);
+        } catch (ValidationException $exception) {
+            throw $exception->errorBag('createTeamFor-'.$registration)->redirectTo($roster);
+        }
+
+        return redirect()->to($roster)->with('status', 'Team created and participant assigned.');
     }
 
     private function done(TriviaEvent $event, string $message): RedirectResponse
