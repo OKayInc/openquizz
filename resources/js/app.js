@@ -2,6 +2,8 @@ import 'bootstrap';
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
 import './refund-editor';
+import './join-links';
+import './participant-lobby';
 
 const panel = document.getElementById('foundation-probe');
 if (panel) {

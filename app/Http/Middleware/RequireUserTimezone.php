@@ -15,6 +15,10 @@ class RequireUserTimezone
             return $next($request);
         }
 
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Choose your local time zone in your account before continuing.'], 403);
+        }
+
         if ($request->isMethod('GET')) {
             // Generate the path from the matched route. Never accept a return URL from input.
             $path = route($request->route()->getName(), $request->route()->parameters(), false);

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Domain\Events\EventState;
 use App\Domain\Events\EventVisibility;
 use App\Domain\Events\ManageHosts;
-use App\Domain\Participants\ParticipationMode;
 use App\Models\ParticipantInvitation;
 use App\Models\TriviaEvent;
 use App\Models\User;
@@ -75,7 +74,7 @@ class ParticipantInvitationTest extends TestCase
         $this->assertDatabaseCount('event_registrations', 0);
         $this->assertTrue($invitation->fresh()->isPending());
 
-        $this->post($url, ['password' => 'event-secret'])->assertRedirect(route('participants.form', $event));
+        $this->post($url, ['password' => 'event-secret'])->assertRedirect(route('participants.lobby', $event));
         $registration = $event->registrations()->sole();
         $this->assertTrue(Str::isUuid($registration->id, 7));
         $this->assertSame($target->id, $registration->user_id);
@@ -110,7 +109,7 @@ class ParticipantInvitationTest extends TestCase
         Notification::assertCount(2);
         $this->actingAs($target)->get($oldUrl)->assertStatus(410);
         $this->post($oldUrl)->assertStatus(410);
-        $this->post($new->reviewUrl())->assertRedirect(route('participants.form', $event));
+        $this->post($new->reviewUrl())->assertRedirect(route('participants.lobby', $event));
         $this->assertDatabaseCount('event_registrations', 1);
     }
 
@@ -120,7 +119,7 @@ class ParticipantInvitationTest extends TestCase
         $owner = User::factory()->owner()->create();
         $invitation = $this->invite($event, $owner->email);
         $this->actingAs($owner)->get($invitation->reviewUrl())->assertOk();
-        $this->post($invitation->reviewUrl())->assertRedirect(route('participants.form', $event));
+        $this->post($invitation->reviewUrl())->assertRedirect(route('participants.lobby', $event));
         $this->assertSame($owner->id, $event->registrations()->sole()->user_id);
         $this->assertFalse($event->hosts()->whereKey($owner->id)->exists());
     }
@@ -130,7 +129,7 @@ class ParticipantInvitationTest extends TestCase
         $event = $this->event(['visibility' => EventVisibility::Public]);
         $user = User::factory()->create();
         $invitation = $this->invite($event, $user->email);
-        $this->actingAs($user)->post(route('participants.store', $event))->assertRedirect(route('participants.form', $event));
+        $this->actingAs($user)->post(route('participants.store', $event))->assertRedirect(route('participants.lobby', $event));
         $this->assertSame('accepted', $invitation->fresh()->status);
         $this->delete(route('participants.destroy', $event), [
             'confirm_withdrawal' => 1, 'registration_id' => $event->registrations()->sole()->id,
@@ -180,10 +179,10 @@ class ParticipantInvitationTest extends TestCase
         $this->assertDatabaseCount('event_registrations', 0);
     }
 
-    public function test_an_invitation_does_not_override_paid_team_closed_or_host_ineligibility_rules(): void
+    public function test_an_invitation_does_not_override_paid_closed_or_host_ineligibility_rules(): void
     {
         $target = User::factory()->create();
-        foreach ([['payment_required' => true], ['participation_mode' => ParticipationMode::Team], ['state' => EventState::Cancelled]] as $change) {
+        foreach ([['payment_required' => true], ['state' => EventState::Cancelled]] as $change) {
             $event = $this->event();
             $invitation = $this->invite($event, $target->email);
             $event->forceFill($change)->save();

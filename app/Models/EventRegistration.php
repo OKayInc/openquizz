@@ -10,6 +10,16 @@ class EventRegistration extends Model
 {
     use HasUuidPrimaryKey;
 
+    protected function casts(): array
+    {
+        return ['checked_in_at' => 'immutable_datetime'];
+    }
+
+    public function team(): BelongsTo
+    {
+        return $this->belongsTo(EventTeam::class, 'event_team_id');
+    }
+
     public function event(): BelongsTo
     {
         return $this->belongsTo(TriviaEvent::class, 'trivia_event_id');

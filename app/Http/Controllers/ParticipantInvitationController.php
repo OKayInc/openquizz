@@ -92,6 +92,6 @@ class ParticipantInvitationController extends Controller
         $data = $request->validate(['password' => ['nullable', 'string', 'max:72']]);
         $invitations->accept($request->user(), $invitation, $data['password'] ?? null);
 
-        return redirect()->route('participants.form', $invitation->trivia_event_id)->with('status', 'You are registered for this event.');
+        return redirect()->to(ParticipantEntryController::afterRegistration($request, $invitation->event))->with('status', 'You are registered for this event.');
     }
 }

@@ -28,6 +28,7 @@
         <p class="alert alert-info">{{ $conflictMessage }}</p>
     @endif
     @if ($registered)
+        @if ($conflictMessage === null)<a class="btn btn-primary" href="{{ route('participants.lobby', $event) }}">Open participant lobby</a>@endif
         <a class="btn btn-outline-primary" href="{{ route('participants.form', $event) }}">Manage my registration</a>
     @elseif ($available && $conflictMessage === null)
         <a class="btn btn-primary" href="{{ route('participants.form', $event) }}">Continue to registration</a>
@@ -37,7 +38,7 @@
     @elseif ($event->payment_required)
         <p class="alert alert-info mb-0">Paid registration is not available yet.</p>
     @elseif (! $available)
-        <p class="alert alert-info mb-0">Team registration is not available yet.</p>
+        <p class="alert alert-info mb-0">Registration is not available for this event.</p>
     @endif
 </section>
 @endsection

@@ -3,12 +3,18 @@
 A self-hosted, open-source trivia system built with Laravel, Blade, Bootstrap 5,
 ordinary JavaScript, Redis, and Laravel Echo/Reverb. MIT licensed.
 
-**Current milestone: M3.3 — participant invitations.** The M0 infrastructure is
+**Current milestone: M3.7 — teams, check-in, join links and participant lobby.** The M0 infrastructure is
 extended with verified accounts, owner provisioning, event-scoped co-host
 invitations, draft event management and four text-based question formats.
 Questions and answer options support private images, authorized copying and
 ordering. Draft events can be reviewed and published to scheduled status.
-Verified accounts can enroll in scheduled public free individual events or accept a participant invitation to an invitation-only event. Event passwords apply to both paths. Hosts can revoke pending invitations. Other admission modes and playable games are later increments. No paid service is required.
+Verified accounts can enroll in scheduled public free individual or team events,
+or accept a participant invitation to an invitation-only event. Event passwords
+apply to both paths. Participants create or join event teams, check in when the
+host opens check-in, and wait in a lobby that restores their saved state after
+reconnecting. Hosts manage teams and attendance and share join links with locally
+generated QR codes. Paid admission and playable games are later increments.
+No paid service is required.
 See [M1 installation and acceptance](docs/M1.md) [M2 final acceptance](docs/M2.md), and [M3 registration](docs/M3.md).
 
 ## Requirements
@@ -115,6 +121,7 @@ The explicit fixture seeder refuses production execution, even with `--force`.
 composer validate --strict
 php artisan test
 composer lint
+npm run test:client
 npm run build
 php artisan view:cache
 ```

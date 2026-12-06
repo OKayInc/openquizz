@@ -8,9 +8,15 @@
     <h2>My registrations</h2>
     <div class="list-group list-group-flush">
         @forelse ($registeredEvents as $event)
-            <a class="list-group-item list-group-item-action" href="{{ route('participants.form', $event) }}">{{ $event->name }}</a>
+            <div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div>{{ $event->name }} <span class="badge text-bg-light">{{ ucfirst($event->state->value) }}</span></div>
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-primary btn-sm" href="{{ route('participants.lobby', $event) }}">Open lobby</a>
+                    @if ($event->state === \App\Domain\Events\EventState::Scheduled)<a class="btn btn-outline-secondary btn-sm" href="{{ route('participants.form', $event) }}">Manage registration</a>@endif
+                </div>
+            </div>
         @empty
-            <p class="text-secondary">No upcoming registrations.</p>
+            <p class="text-secondary">No registrations.</p>
         @endforelse
     </div>
     {{ $registeredEvents->links() }}

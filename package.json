@@ -8,6 +8,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
+    "test:client": "node --test tools/lobby-client-test.mjs",
     "smoke": "node tools/smoke.mjs"
   },
   "dependencies": {

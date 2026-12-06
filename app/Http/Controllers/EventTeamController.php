@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Domain\Participants\ManageTeams;
+use App\Models\EventTeam;
+use App\Models\TriviaEvent;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+
+class EventTeamController extends Controller
+{
+    public function store(Request $request, TriviaEvent $event, ManageTeams $teams): RedirectResponse
+    {
+        Gate::authorize('manage', $event);
+        $input = $request->validate(['name' => ['required', 'string', 'max:100']]);
+        $teams->create($request->user(), $event, $input['name']);
+
+        return $this->done($event, 'Team created.');
+    }
+
+    public function update(Request $request, TriviaEvent $event, EventTeam $team, ManageTeams $teams): RedirectResponse
+    {
+        Gate::authorize('manage', $event);
+        $input = $request->validate(['name' => ['required', 'string', 'max:100']]);
+        $teams->rename($request->user(), $event, $team, $input['name']);
+
+        return $this->done($event, 'Team name updated.');
+    }
+
+    public function destroy(Request $request, TriviaEvent $event, EventTeam $team, ManageTeams $teams): RedirectResponse
+    {
+        Gate::authorize('manage', $event);
+        $request->validate(['confirm_disband' => ['accepted']]);
+        $teams->disband($request->user(), $event, $team);
+
+        return $this->done($event, 'Team disbanded. Its members remain registered and can join another team.');
+    }
+
+    public function rotate(Request $request, TriviaEvent $event, EventTeam $team, ManageTeams $teams): RedirectResponse
+    {
+        Gate::authorize('manage', $event);
+        $request->validate(['confirm_rotate' => ['accepted']]);
+        $teams->rotateLink($request->user(), $event, $team);
+
+        return $this->done($event, 'Team invitation link replaced.');
+    }
+
+    public function assign(Request $request, TriviaEvent $event, string $registration, ManageTeams $teams): RedirectResponse
+    {
+        Gate::authorize('manage', $event);
+        $input = $request->validate(['team_id' => ['present', 'nullable', 'uuid']]);
+        $teams->assign($request->user(), $event, $registration, $input['team_id'] ?? null);
+
+        return redirect()->to(route('events.show', $event).'#participants')->with('status', 'Team membership updated. Check in again after changing teams.');
+    }
+
+    private function done(TriviaEvent $event, string $message): RedirectResponse
+    {
+        return redirect()->to(route('events.show', $event).'#teams')->with('status', $message);
+    }
+}

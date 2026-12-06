@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Participants\ParticipantLobby;
 use App\Models\TriviaEvent;
 use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
@@ -21,4 +22,13 @@ Broadcast::channel('events.{eventId}.hosts', function (User $user, string $event
 });
 Broadcast::channel('users.{userId}', function (User $user, string $userId): bool {
     return Str::isUuid($userId) && $user->id === $userId;
+});
+
+Broadcast::channel('events.{eventId}.participants', function (User $user, string $eventId): bool {
+    if (! Str::isUuid($eventId)) {
+        return false;
+    }
+    $event = TriviaEvent::find($eventId);
+
+    return $event !== null && ParticipantLobby::canView($user, $event);
 });

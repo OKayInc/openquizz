@@ -24,3 +24,16 @@ Installing the exact locked Git commit resolved that discrepancy. No vendor
 code is patched and no framework dependency is downgraded. A handshake regression
 test and the real Reverb smoke test cover this boundary. Keep Git available for
 `composer install`; the lockfile retains the verified upstream source commit.
+
+## Locally generated QR codes
+
+`resources/js/vendor/qrcodegen.js` contains Project Nayuki's MIT-licensed QR Code
+generator, pinned to commit `9a217d443937f60cc56c1458c39a211d7f2d3af5`:
+https://github.com/nayuki/QR-Code-generator/blob/9a217d443937f60cc56c1458c39a211d7f2d3af5/typescript-javascript/qrcodegen.ts
+
+The upstream TypeScript was transformed to ordinary JavaScript with Node.js
+24.22.3's `stripTypeScriptTypes(source, { mode: 'transform', sourceMap: false })`.
+Its copyright and full MIT notice are retained, and an ES module export was
+added. The encoder runs locally in the browser. Event and team links are never
+sent to an external QR service. SVG rendering and download controls are application
+code; the encoder is bundled by the existing Vite build.

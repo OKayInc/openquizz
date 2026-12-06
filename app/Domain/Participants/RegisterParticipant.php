@@ -26,7 +26,6 @@ final class RegisterParticipant
     {
         return $event->state === EventState::Scheduled
             && ($invited || $event->visibility === EventVisibility::Public)
-            && $event->participation_mode === ParticipationMode::Individual
             && ! $event->payment_required;
     }
 
@@ -80,6 +79,7 @@ final class RegisterParticipant
         $registration->user()->associate($actor);
         $registration->save();
         AuditLog::record('participant.registered', $actor, $event, $actor);
+        LobbyUpdates::notify($event);
 
         return $registration;
     }

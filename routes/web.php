@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\EventCheckInController;
 use App\Http\Controllers\EventHostController;
 use App\Http\Controllers\EventParticipantController;
 use App\Http\Controllers\EventPublicationController;
@@ -8,9 +9,13 @@ use App\Http\Controllers\EventQuestionController;
 use App\Http\Controllers\EventQuestionMediaController;
 use App\Http\Controllers\EventQuestionReuseController;
 use App\Http\Controllers\EventSettingsController;
+use App\Http\Controllers\EventTeamController;
 use App\Http\Controllers\FoundationController;
+use App\Http\Controllers\ParticipantEntryController;
 use App\Http\Controllers\ParticipantInvitationController;
+use App\Http\Controllers\ParticipantLobbyController;
 use App\Http\Controllers\ParticipantRegistrationController;
+use App\Http\Controllers\ParticipantTeamController;
 use App\Http\Controllers\SystemUserController;
 use App\Http\Middleware\EnsureLocalDiagnostics;
 use App\Http\Middleware\RequireUserTimezone;
@@ -26,12 +31,27 @@ require __DIR__.'/identity.php';
 Route::get('/join', [ParticipantRegistrationController::class, 'index'])->middleware(RequireUserTimezone::class)->name('participants.index');
 Route::get('/join/{event}', [ParticipantRegistrationController::class, 'show'])->middleware(RequireUserTimezone::class)->whereUuid('event')->name('participants.show');
 Route::get('/join/{event}/register', [ParticipantRegistrationController::class, 'form'])->middleware(['auth', 'auth.session', RequireUserTimezone::class])->whereUuid('event')->name('participants.form');
+Route::middleware(['auth', 'auth.session', RequireUserTimezone::class])->group(function (): void {
+    Route::get('/join/{event}/enter', [ParticipantEntryController::class, 'enter'])->whereUuid('event')->name('participants.entry');
+    Route::get('/join/{event}/team/{token}', [ParticipantEntryController::class, 'team'])
+        ->whereUuid('event')->where('token', '[a-f0-9]{64}')->name('participants.teams.link');
+});
 Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::class, 'throttle:8,1'])->group(function (): void {
     Route::post('/join/{event}/register', [ParticipantRegistrationController::class, 'store'])->whereUuid('event')->name('participants.store');
     Route::delete('/join/{event}/register', [ParticipantRegistrationController::class, 'destroy'])->whereUuid('event')->name('participants.destroy');
 });
 
 Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::class])->group(function (): void {
+    Route::get('/join/{event}/lobby', [ParticipantLobbyController::class, 'show'])->whereUuid('event')->name('participants.lobby');
+    Route::get('/join/{event}/lobby/state', [ParticipantLobbyController::class, 'snapshot'])
+        ->whereUuid('event')->middleware('throttle:120,1')->name('participants.lobby.snapshot');
+    Route::prefix('/join/{event}')->whereUuid('event')->middleware('throttle:30,1')->group(function (): void {
+        Route::post('/check-in', [ParticipantLobbyController::class, 'checkIn'])->name('participants.check-in');
+        Route::post('/teams', [ParticipantTeamController::class, 'store'])->name('participants.teams.store');
+        Route::post('/teams/join', [ParticipantTeamController::class, 'join'])->name('participants.teams.join');
+        Route::delete('/teams/membership', [ParticipantTeamController::class, 'leave'])->name('participants.teams.leave');
+        Route::patch('/teams/{team}/link', [ParticipantTeamController::class, 'rotate'])->whereUuid('team')->name('participants.teams.rotate');
+    });
     Route::get('/participant-invitations/{invitation}', [ParticipantInvitationController::class, 'show'])
         ->middleware('signed')->whereUuid('invitation')->name('participant-invitations.show');
     Route::post('/participant-invitations/{invitation}', [ParticipantInvitationController::class, 'accept'])
@@ -52,6 +72,13 @@ Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::clas
     Route::post('/invitations/{invitation}/decline', [EventHostController::class, 'decline'])->name('invitations.decline')->whereUuid('invitation');
 
     Route::prefix('/events/{event}')->whereUuid('event')->name('events.')->group(function (): void {
+        Route::patch('/check-in', [EventCheckInController::class, 'update'])->name('check-in.update');
+        Route::patch('/registrations/{registration}/check-in', [EventCheckInController::class, 'mark'])->whereUuid('registration')->name('registrations.check-in');
+        Route::patch('/registrations/{registration}/team', [EventTeamController::class, 'assign'])->whereUuid('registration')->name('registrations.team');
+        Route::post('/teams', [EventTeamController::class, 'store'])->middleware('throttle:20,1')->name('teams.store');
+        Route::patch('/teams/{team}', [EventTeamController::class, 'update'])->whereUuid('team')->name('teams.update');
+        Route::delete('/teams/{team}', [EventTeamController::class, 'destroy'])->whereUuid('team')->name('teams.destroy');
+        Route::patch('/teams/{team}/link', [EventTeamController::class, 'rotate'])->whereUuid('team')->name('teams.rotate');
         Route::post('/participant-invitations', [ParticipantInvitationController::class, 'store'])
             ->middleware('throttle:10,1')->name('participant-invitations.store');
         Route::delete('/participant-invitations/{invitation}', [ParticipantInvitationController::class, 'destroy'])

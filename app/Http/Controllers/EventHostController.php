@@ -28,10 +28,10 @@ class EventHostController extends Controller
         $invitations = HostInvitation::where('email', $user->email)->where('status', 'pending')->where('expires_at', '>', now())->with('event')->latest()->get();
 
         $registeredEvents = TriviaEvent::query()
-            ->where('state', EventState::Scheduled->value)
+            ->where('state', '!=', EventState::Draft->value)
             ->whereRelation('registrations', 'user_id', $user->id)
             ->orderBy('name')->orderBy('id')
-            ->paginate(20, ['id', 'name'], 'registrations_page')->fragment('my-registrations');
+            ->paginate(20, ['id', 'name', 'state'], 'registrations_page')->fragment('my-registrations');
         $paidDeregistrations = EventDeregistration::query()
             ->where('user_id', $user->id)->where('refund_status', '!=', 'not_applicable')
             ->with('event:id,name')->latest()->orderByDesc('id')
@@ -60,10 +60,13 @@ class EventHostController extends Controller
 
         $registrations = $event->registrations()
             ->join('users', 'users.id', '=', 'event_registrations.user_id')
+            ->leftJoin('event_teams', 'event_teams.id', '=', 'event_registrations.event_team_id')
             ->leftJoinSub(ContestantEligibility::conflictingUsers($event)->select('users.id'), 'ineligible_users', 'ineligible_users.id', '=', 'event_registrations.user_id')
             ->orderBy('users.name')->orderBy('event_registrations.id')
             ->paginate(20, [
                 'event_registrations.id', 'event_registrations.created_at',
+                'event_registrations.event_team_id', 'event_registrations.checked_in_at',
+                'event_teams.name as team_name',
                 'users.name as participant_name', 'ineligible_users.id as conflicting_user_id',
             ], 'participants_page')
             ->fragment('participants');
@@ -79,6 +82,8 @@ class EventHostController extends Controller
                 ->paginate(20, ['id', 'email', 'status', 'expires_at'], 'participant_invitations_page')->fragment('participant-invitations'),
             'refundAsOf' => now()->toImmutable(),
             'registrations' => $registrations,
+            'teams' => $event->teams()->withCount('registrations')->orderBy('name')->orderBy('id')->get(),
+            'checkInCount' => $event->registrations()->whereNotNull('checked_in_at')->count(),
             'paidDeregistrations' => $paidDeregistrations,
         ])->header('Cache-Control', 'private, no-store');
     }

@@ -32,17 +32,34 @@
 </section>
 <section class="module-card mb-4">
     <h2>Participant registration</h2>
-    @if (\App\Domain\Participants\RegisterParticipant::isPubliclyAvailable($event))
-        <p>Share the public event page with participants.</p>
-        <a class="btn btn-outline-primary" href="{{ route('participants.show', $event) }}">Public event page</a>
+    @if ($event->state === \App\Domain\Events\EventState::Scheduled)
+        @include('participants.join-link', ['shareId' => 'event-join-link', 'shareUrl' => route('participants.entry', $event), 'shareTitle' => 'Join '.$event->name, 'shareDescription' => $event->visibility === \App\Domain\Events\EventVisibility::Public ? 'Share this link or QR code with participants. They will sign in and complete registration.' : 'This event requires a participant email invitation. Share this link with invited participants to return to registration or the lobby.'])
+        @if (\App\Domain\Participants\RegisterParticipant::isPubliclyAvailable($event))
+            <a class="btn btn-outline-primary mt-3" href="{{ route('participants.show', $event) }}">Public event page</a>
+        @endif
     @else
         <p class="mb-0 text-secondary">Public registration is unavailable for this event.</p>
     @endif
 </section>
 @include('events.participant-invitations')
+@include('events.teams')
 <section id="participants" class="module-card mb-4">
     <h2>Registered participants ({{ $registrations->total() }})</h2>
     @php($canDeregister = $event->state === \App\Domain\Events\EventState::Scheduled)
+    @php($canCheckIn = $canDeregister && ! $event->payment_required)
+    @php($teamEvent = $event->participation_mode === \App\Domain\Participants\ParticipationMode::Team)
+    <p><strong>{{ $checkInCount }}</strong> {{ $checkInCount === 1 ? 'participant checked in' : 'participants checked in' }}.</p>
+    @if ($canCheckIn)
+        <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+            <span>Participant self check-in is <strong>{{ $event->check_in_open ? 'open' : 'closed' }}</strong>.</span>
+            <form method="POST" action="{{ route('events.check-in.update', $event) }}">
+                @csrf
+                @method('PATCH')
+                <button class="btn btn-outline-primary btn-sm" name="check_in_open" value="{{ $event->check_in_open ? '0' : '1' }}">{{ $event->check_in_open ? 'Close participant check-in' : 'Open participant check-in' }}</button>
+            </form>
+        </div>
+        <p class="small text-secondary">You can mark attendance here while self check-in is closed. Team members need a team before check-in. Changing a team clears that participant’s check-in.</p>
+    @endif
     @if ($registrations->isNotEmpty())
         @if ($canDeregister && $event->payment_required)
             @php($refundQuote = \App\Domain\Billing\RefundPolicy::quote($event, $refundAsOf))
@@ -54,6 +71,8 @@
                 <thead>
                     <tr>
                         <th scope="col">Name</th><th scope="col">Registered</th>
+                        @if ($teamEvent)<th scope="col">Team</th>@endif
+                        <th scope="col">Attendance</th>
                         @if ($canDeregister)<th scope="col">Action</th>@endif
                     </tr>
                 </thead>
@@ -67,6 +86,37 @@
                                 @endif
                             </td>
                             <td>{{ $registration->created_at ? \App\Support\ViewerTime::format($registration->created_at, $viewerTimezone) : '—' }}</td>
+                            @if ($teamEvent)
+                                <td>
+                                    <span>{{ $registration->team_name ?? 'No team yet' }}</span>
+                                    @if ($canCheckIn && $registration->conflicting_user_id === null)
+                                        <details class="mt-2">
+                                            <summary class="btn btn-sm btn-outline-primary">Change team<span class="visually-hidden"> for {{ $registration->participant_name }}</span></summary>
+                                            <form method="POST" action="{{ route('events.registrations.team', [$event, $registration->id]) }}" class="mt-2">
+                                                @csrf
+                                                @method('PATCH')
+                                                <label class="visually-hidden" for="assign-team-{{ $registration->id }}">Team for {{ $registration->participant_name }}</label>
+                                                <select id="assign-team-{{ $registration->id }}" name="team_id" class="form-select form-select-sm mb-2">
+                                                    <option value="">No team</option>
+                                                    @foreach ($teams as $team)<option value="{{ $team->id }}" @selected($registration->event_team_id === $team->id)>{{ $team->name }}</option>@endforeach
+                                                </select>
+                                                <button class="btn btn-sm btn-primary">Save team</button>
+                                            </form>
+                                        </details>
+                                    @endif
+                                </td>
+                            @endif
+                            <td>
+                                <span class="badge {{ $registration->checked_in_at ? 'text-bg-success' : 'text-bg-light' }}">{{ $registration->checked_in_at ? 'Checked in' : 'Not checked in' }}</span>
+                                @if ($registration->checked_in_at)<span class="d-block small text-secondary mt-1">{{ \App\Support\ViewerTime::format($registration->checked_in_at, $viewerTimezone) }}</span>@endif
+                                @if ($canCheckIn && $registration->conflicting_user_id === null && (! $teamEvent || $registration->event_team_id !== null))
+                                    <form method="POST" action="{{ route('events.registrations.check-in', [$event, $registration->id]) }}" class="mt-2">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button class="btn btn-sm btn-outline-secondary" name="present" value="{{ $registration->checked_in_at ? '0' : '1' }}">{{ $registration->checked_in_at ? 'Undo check-in' : 'Check in' }}<span class="visually-hidden"> {{ $registration->participant_name }}</span></button>
+                                    </form>
+                                @endif
+                            </td>
                             @if ($canDeregister)
                                 <td>
                                     <details>

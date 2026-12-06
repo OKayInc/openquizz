@@ -17,7 +17,8 @@
     @endif
     @if ($registrationId !== null && $conflictMessage === null)
         <h2 class="h4">You are registered</h2>
-        <p>Keep this event link. The participant lobby and gameplay will be added in later increments.</p>
+        <p>Open your lobby to {{ $event->participation_mode === \App\Domain\Participants\ParticipationMode::Team ? 'create or join a team, ' : '' }}check in and see event updates.</p>
+        <a class="btn btn-primary mb-4" href="{{ route('participants.lobby', $event) }}">Open participant lobby</a>
     @endif
     @if ($registrationId !== null)
         <form method="POST" action="{{ route('participants.destroy', $event) }}">
@@ -36,8 +37,9 @@
             <button class="btn btn-outline-danger">Withdraw registration</button>
         </form>
     @elseif ($conflictMessage === null)
-        <h2 class="h4">Register as an individual</h2>
+        <h2 class="h4">{{ $event->participation_mode === \App\Domain\Participants\ParticipationMode::Team ? 'Register for a team event' : 'Register as an individual' }}</h2>
         <p>You will be registered as {{ auth()->user()->name }}.</p>
+        @if ($event->participation_mode === \App\Domain\Participants\ParticipationMode::Team)<p>After registration, create a team or join one from your participant lobby.</p>@endif
         <form method="POST" action="{{ route('participants.store', $event) }}">
             @csrf
             @if ($event->admissionRules()->passwordRequired)
