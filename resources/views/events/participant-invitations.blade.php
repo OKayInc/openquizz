@@ -5,10 +5,12 @@
         @if ($canInviteParticipants)
             <form method="POST" action="{{ route('events.participant-invitations.store', $event) }}" class="mb-3">
                 @csrf
-                <label for="participant-email" class="form-label">Participant email address</label>
-                <input id="participant-email" name="email" type="email" class="form-control mb-2" maxlength="255" required>
-                <p class="form-text">The recipient has seven days to register using this email address.</p>
-                <button class="btn btn-primary">Send participant invitation</button>
+                <input type="hidden" name="invitation_kind" value="participant">
+                <label for="participant-emails" class="form-label">Participant email addresses</label>
+                <textarea id="participant-emails" name="email" class="form-control" rows="3" required maxlength="32768" aria-describedby="participant-emails-help">{{ old('invitation_kind') === 'participant' && is_string(old('email')) ? old('email') : '' }}</textarea>
+                <p id="participant-emails-help" class="form-text">Separate email addresses with commas, semicolons, or line breaks. Up to 100 addresses per submission.</p>
+                <p class="form-text">Each recipient has seven days to register using their invited email address.</p>
+                <button class="btn btn-primary">Send participant invitations</button>
             </form>
         @endif
         @if ($participantInvitations->isNotEmpty())
