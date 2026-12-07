@@ -109,7 +109,8 @@ class LiveGameTest extends TestCase
         $this->postJson(route('game.command', $event), ['action' => 'start'])->assertOk();
         $this->postJson(route('game.command', $event), ['action' => 'open'])->assertOk();
         $participant = User::factory()->create();
-        $registration = $event->registrations()->make(['user_id' => $participant->id]);
+        $registration = $event->registrations()->make();
+        $registration->user_id = $participant->id;
         $registration->save();
         $this->actingAs($participant);
         $this->getJson(route('game.state', $event))->assertOk()
