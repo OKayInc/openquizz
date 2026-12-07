@@ -95,14 +95,16 @@ final class LiveGame
                 case 'open':
                     abort_unless($event->state === EventState::Live, 422);
                     abort_if($event->liveRounds()->whereIn('state', ['open','closed'])->exists(), 422, 'Finish the current question first.');
-                    $next = $event->liveRounds()->where('state', 'pending')->orderBy('position')->first();
+                    $next = $event->liveRounds()->where('state', 'pending')
+                        ->when($roundId, fn ($query) => $query->whereKey($roundId))
+                        ->orderBy('position')->first();
                     abort_if($next === null, 422, 'No questions remain.');
-                    $last = $event->liveRounds()->where('position','<',$next->position)->orderByDesc('position')->first();
-                    abort_if($last && ! in_array($last->state, [QuestionState::Revealed, QuestionState::Voided], true), 422, 'Previous question is unfinished.');
                     $next->state = QuestionState::Open;
                     $next->opened_at = $now;
                     $next->deadline_at = $now->addSeconds($next->duration_seconds);
                     $next->save();
+                    $event->active_live_round_id = $next->id;
+                    $event->save();
                     $this->scheduleExpiry($next);
                     break;
                 case 'close':
@@ -192,8 +194,7 @@ final class LiveGame
     public function snapshot(TriviaEvent $event, bool $host = false): array
     {
         $rounds = $event->liveRounds()->orderBy('position')->get();
-        $active = $rounds->first(fn (LiveRound $r): bool => in_array($r->state, [QuestionState::Open, QuestionState::Closed], true))
-            ?? $rounds->filter(fn (LiveRound $r): bool => in_array($r->state, [QuestionState::Revealed, QuestionState::Voided], true))->last();
+        $active = $rounds->first(fn (LiveRound $r): bool => $r->id === $event->active_live_round_id);
         $now = CarbonImmutable::now();
         $state = $active?->state;
         if ($state === QuestionState::Open && $event->state === EventState::Live && $active->deadline_at
