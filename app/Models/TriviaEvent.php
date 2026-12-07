@@ -78,6 +78,11 @@ class TriviaEvent extends Model
         return $this->belongsToMany(User::class, 'event_hosts')->withTimestamps();
     }
 
+    public function liveRounds(): HasMany
+    {
+        return $this->hasMany(LiveRound::class);
+    }
+
     public function questions(): HasMany
     {
         return $this->hasMany(TriviaQuestion::class);
