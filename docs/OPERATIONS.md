@@ -57,8 +57,9 @@ php artisan view:cache
 ```
 
 Build frontend assets before installing only production npm dependencies; Vite
-is a build-time dependency. Authentication and host event preparation are implemented. Participant admission
-and gameplay remain later milestones; do not advertise M2 as playable.
+is a build-time dependency. M3 includes participant admission, invitations,
+teams, check-in and a live lobby. Full gameplay begins with M4; do not yet
+advertise an independently playable trivia event.
 
 Run these as your unprivileged application user under systemd or your existing
 process supervisor, from the application working directory:
@@ -115,4 +116,22 @@ Git and never commit it.
 - Old assets: stop Vite and remove a stale `public/hot` left after an unclean
   shutdown, then `npm run build`. Never cache the development hot-file in a release.
 
-There is no scheduled gameplay work in M0 and no cron entry is required yet.
+### M3.8 production verification
+
+After a code-only M3.8 deployment, refresh Laravel route and view caches and
+run `php85 artisan trivia:doctor`, `php85 artisan migrate:status`, and
+`php85 artisan trivia:audit-content` as the site user. The content audit is
+read-only; investigate reported media mismatches before release approval.
+Periodic lobby snapshots execute as read-only transactions and must never
+acquire an exclusive lock on `trivia_events`. Host mutations still serialize
+through the event row. This is especially important for events with many
+connected participants.
+
+The concurrency tests in `tests/Integration/MariaDbConcurrencyTest.php` use
+an **ephemeral** MariaDB database named `trivia_test_m3_concurrency` and the
+explicit guard `TRIVIA_MARIADB_CONCURRENCY=1`. GitHub Actions provisions this
+test database. Never point those tests at production or use production
+credentials. SQLite tests are not a substitute for InnoDB locking behavior.
+
+M3 has no scheduled gameplay jobs. Introduce scheduling only when a later
+milestone requires it.

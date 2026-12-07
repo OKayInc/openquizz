@@ -16,8 +16,9 @@ class ParticipantLobbyController extends Controller
 {
     public function show(Request $request, TriviaEvent $event, ParticipantLobby $lobby): Response
     {
+        // Keep one consistent read transaction without blocking host writes or check-in.
         return DB::transaction(function () use ($request, $event, $lobby): Response {
-            $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
+            $event = TriviaEvent::query()->findOrFail($event->id);
             $registration = $lobby->registration($request->user(), $event)->load('team');
 
             return response()->view('participants.lobby', [
@@ -32,8 +33,9 @@ class ParticipantLobbyController extends Controller
 
     public function snapshot(Request $request, TriviaEvent $event, ParticipantLobby $lobby): JsonResponse|RedirectResponse
     {
+        // Polling must not acquire an exclusive event-row lock.
         return DB::transaction(function () use ($request, $event, $lobby): JsonResponse|RedirectResponse {
-            $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
+            $event = TriviaEvent::query()->findOrFail($event->id);
             $snapshot = $lobby->snapshot($request->user(), $event, ViewerTime::zone($request));
 
             // Background reads must not consume form errors or notices intended for

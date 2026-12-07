@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'milestone' => 'M0',
+    'milestone' => 'M3.8',
     'diagnostics_enabled' => (bool) env('TRIVIA_DIAGNOSTICS_ENABLED', false),
     'reverb_public' => [
         'key' => env('REVERB_APP_KEY'),
