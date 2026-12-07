@@ -3,16 +3,21 @@
 namespace Tests\Integration;
 
 use App\Domain\Events\EventState;
+use App\Domain\Gameplay\LiveGame;
 use App\Domain\Participants\ManageTeams;
 use App\Domain\Participants\ParticipationMode;
 use App\Domain\Participants\RegisterParticipant;
+use App\Events\GameStateChanged;
 use App\Events\ParticipantLobbyChanged;
 use App\Models\EventRegistration;
 use App\Models\TriviaEvent;
+use App\Models\TriviaQuestion;
 use App\Models\User;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -31,7 +36,7 @@ class MariaDbConcurrencyTest extends TestCase
         }
 
         $this->withoutVite();
-        Event::fake([ParticipantLobbyChanged::class]);
+        Event::fake([ParticipantLobbyChanged::class, GameStateChanged::class]);
     }
 
     public function test_lobby_page_and_json_snapshot_do_not_wait_for_an_event_writer_lock(): void
@@ -114,6 +119,50 @@ class MariaDbConcurrencyTest extends TestCase
         }
     }
 
+    public function test_two_hosts_cannot_start_twice_or_open_competing_live_questions(): void
+    {
+        $event = $this->scheduled();
+        $question = new TriviaQuestion;
+        $question->id = (string) Str::uuid7();
+        $question->trivia_event_id = $event->id;
+        $question->position = 1;
+        $question->prompt = 'Concurrency question';
+        $question->answer_type = 'text';
+        $question->exact_answer = 'private';
+        $question->save();
+
+        $coHost = User::factory()->create();
+        $event->hosts()->syncWithoutDetaching([$coHost->id]);
+
+        foreach (['game-start' => 'start', 'game-open' => 'open'] as $workerAction => $hostAction) {
+            $holder = $this->lockEvent($event);
+            $worker = $this->worker($workerAction, $event, $event->creator);
+
+            try {
+                $worker->start();
+                $this->assertWorkerBlocked($worker);
+                $holder->commit();
+                $worker->wait();
+                $this->assertTrue($worker->isSuccessful(), $worker->getErrorOutput().$worker->getOutput());
+            } finally {
+                $this->releaseEventLock($holder);
+                if ($worker->isRunning()) {
+                    $worker->stop(1);
+                }
+            }
+
+            try {
+                app(LiveGame::class)->command($coHost, $event, $hostAction);
+                $this->fail('The second host repeated an already committed game transition.');
+            } catch (HttpException $exception) {
+                $this->assertSame(422, $exception->getStatusCode());
+            }
+        }
+
+        $this->assertSame(1, $event->liveRounds()->count());
+        $this->assertSame(1, $event->liveRounds()->where('state', 'open')->count());
+    }
+
     private function scheduled(array $attributes = []): TriviaEvent
     {
         return TriviaEvent::factory()->create([
@@ -157,7 +206,7 @@ class MariaDbConcurrencyTest extends TestCase
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-\Illuminate\Support\Facades\Event::fake([\App\Events\ParticipantLobbyChanged::class]);
+\Illuminate\Support\Facades\Event::fake([\App\Events\ParticipantLobbyChanged::class, \App\Events\GameStateChanged::class]);
 $event = \App\Models\TriviaEvent::findOrFail($argv[2]);
 $user = \App\Models\User::findOrFail($argv[3]);
 fwrite(STDOUT, "READY\n");
@@ -173,6 +222,10 @@ if ($argv[1] === 'register') {
         }
         fwrite(STDOUT, "STALE\n");
     }
+} elseif ($argv[1] === 'game-start') {
+    app(\App\Domain\Gameplay\LiveGame::class)->command($user, $event, 'start');
+} elseif ($argv[1] === 'game-open') {
+    app(\App\Domain\Gameplay\LiveGame::class)->command($user, $event, 'open');
 } else {
     throw new \RuntimeException('Unknown concurrency test operation.');
 }

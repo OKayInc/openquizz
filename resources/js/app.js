@@ -4,6 +4,7 @@ import Pusher from 'pusher-js';
 import './refund-editor';
 import './join-links';
 import './participant-lobby';
+import './live-game';
 
 const panel = document.getElementById('foundation-probe');
 if (panel) {

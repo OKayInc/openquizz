@@ -23,6 +23,11 @@
     </section>
 @endif
 <section class="module-card mb-4">
+    <h2>Live game</h2>
+    <p>Control question order, the game timer, pause/resume and answer reveal.</p>
+    <a class="btn btn-primary" href="{{ route('game.show', $event) }}">Open live game controller</a>
+</section>
+<section class="module-card mb-4">
     <h2>Review and publication</h2>
     <p>Check event readiness, preview questions and manage publication.</p>
     <div class="d-flex flex-wrap gap-2">
