@@ -62,6 +62,8 @@ class LiveGameController extends Controller
     public function media(Request $request, TriviaEvent $event, string $round, string $kind, string $asset): StreamedResponse
     {
         abort_unless($request->hasValidSignature(), 403);
+        abort_unless($request->user()->can('manage', $event)
+            || ParticipantLobby::canView($request->user(), $event), 403);
         abort_unless(in_array($kind, ['prompt', 'option'], true), 404);
         $live = $event->liveRounds()->findOrFail($round);
         abort_unless($live->state->value !== 'pending' && $live->state->value !== 'voided', 404);
