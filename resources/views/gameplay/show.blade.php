@@ -30,7 +30,12 @@
                     <form method="POST" action="{{ $commandUrl }}" data-game-form="{{ $action }}">
                         @csrf
                         <input type="hidden" name="action" value="{{ $action }}">
-                        <input type="hidden" name="round_id" value="" data-round-id>
+                        @if ($action === 'open')
+                            <label class="form-label" for="next-game-round">Next question</label>
+                            <select id="next-game-round" class="form-select mb-2" name="round_id" data-next-round></select>
+                        @else
+                            <input type="hidden" name="round_id" value="" data-round-id>
+                        @endif
                         <button type="submit" class="btn btn-outline-primary" data-game-action="{{ $action }}" disabled>{{ $label }}</button>
                     </form>
                 @endforeach
