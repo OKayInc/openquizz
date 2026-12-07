@@ -5,12 +5,14 @@ namespace Tests\Feature;
 use App\Domain\Events\EventState;
 use App\Domain\Gameplay\LiveGame;
 use App\Domain\Gameplay\QuestionState;
+use App\Domain\Questions\QuestionMedia;
 use App\Models\TriviaEvent;
 use App\Models\TriviaQuestion;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -100,6 +102,13 @@ class LiveGameTest extends TestCase
     public function test_unassigned_hosts_and_unregistered_accounts_cannot_view_or_control_game(): void
     {
         $event = $this->game(1);
+        Storage::fake(QuestionMedia::DISK);
+        Storage::disk(QuestionMedia::DISK)->put('fixture.png', 'test-image');
+        $event->questions()->sole()->images()->create([
+            'path' => 'fixture.png', 'mime' => 'image/png',
+            'size_bytes' => 10, 'sha256' => hash('sha256', 'test-image'),
+            'position' => 1,
+        ]);
         $stranger = User::factory()->create();
         $this->actingAs($stranger);
         $this->get(route('game.show', $event))->assertForbidden();
@@ -108,11 +117,16 @@ class LiveGameTest extends TestCase
         $this->actingAs($event->creator);
         $this->postJson(route('game.command', $event), ['action' => 'start'])->assertOk();
         $this->postJson(route('game.command', $event), ['action' => 'open'])->assertOk();
+        $mediaUrl = app(LiveGame::class)->snapshot($event->fresh(), true)['round']['question']['images'][0];
+        $this->get($mediaUrl)->assertOk();
+        $this->actingAs($stranger);
+        $this->get($mediaUrl)->assertForbidden();
         $participant = User::factory()->create();
         $registration = $event->registrations()->make();
         $registration->user_id = $participant->id;
         $registration->save();
         $this->actingAs($participant);
+        $this->get($mediaUrl)->assertOk();
         $this->getJson(route('game.state', $event))->assertOk()
             ->assertSee('Question 1')->assertDontSee('PRIVATE-ANSWER');
         $this->postJson(route('game.command', $event), ['action' => 'pause'])->assertForbidden();
