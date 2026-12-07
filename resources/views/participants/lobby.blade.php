@@ -1,6 +1,9 @@
 @extends('layouts.account')
 @section('title', 'Participant lobby')
 @section('content')
+@if (in_array($event->state, [\App\Domain\Events\EventState::Live, \App\Domain\Events\EventState::Paused, \App\Domain\Events\EventState::Completed], true))
+    <p><a class="btn btn-primary" href="{{ route('game.show', $event) }}">View live game</a></p>
+@endif
 @php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 @php($lobbyTeam = $snapshot['team'])
 @php($isTeamEvent = $snapshot['event']['participation_mode'] === 'team')
