@@ -60,7 +60,7 @@ Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::clas
     Route::get('/events/{event}/game', [LiveGameController::class, 'show'])->whereUuid('event')->name('game.show');
     Route::get('/events/{event}/game/state', [LiveGameController::class, 'state'])->whereUuid('event')->middleware('throttle:120,1')->name('game.state');
     Route::post('/events/{event}/game/command', [LiveGameController::class, 'command'])->whereUuid('event')->middleware('throttle:30,1')->name('game.command');
-    Route::get('/events/{event}/game/round/{round}/{kind}/{asset}', [LiveGameController::class, 'media'])->whereUuid(['event','round','asset'])->middleware('throttle:120,1')->name('game.media');
+    Route::get('/events/{event}/game/round/{round}/{kind}/{asset}', [LiveGameController::class, 'media'])->whereUuid(['event', 'round', 'asset'])->middleware('throttle:120,1')->name('game.media');
     Route::get('/dashboard', [EventHostController::class, 'dashboard'])->name('dashboard');
     Route::post('/events', [EventHostController::class, 'store'])->middleware('throttle:20,1')->name('events.store');
     Route::get('/events/{event}', [EventHostController::class, 'show'])->name('events.show')->whereUuid('event');
