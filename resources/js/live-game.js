@@ -170,6 +170,7 @@ if (panel) {
             render();
         });
     }
+    window.addEventListener('pageshow', (event) => { if (event.persisted) window.location.reload(); });
     window.addEventListener('pagehide', () => {
         stopped = true;
         clearInterval(ticker);
