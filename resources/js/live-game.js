@@ -67,10 +67,10 @@ if (panel) {
         if (round?.answer) {
             const answer = round.answer;
             const choices = answer.correct_option_ids ?? [];
-            const positions = (question?.options ?? []).map((option, i) => i).filter((i) => choices.length && (question?.correct_option_ids ?? []).includes(i));
+            const correctLabels = (question?.options ?? []).filter((option) => choices.includes(option.id)).map((option) => option.label ?? '(image answer)');
             answerBox.textContent = answer.exact_answer !== null
                 ? `Answer: ${answer.exact_answer}`
-                : `Correct option(s): ${choices.length ? choices.length : 'see host'}`;
+                : `Correct option(s): ${correctLabels.join(', ') || 'none'}`;
         } else answerBox.textContent = '';
         const state = snapshot.event.state;
         const rs = round?.state;
@@ -85,7 +85,7 @@ if (panel) {
             cancel: state === 'live' || state === 'paused',
         };
         for (const button of panel.querySelectorAll('[data-game-action]')) {
-            button.disabled = !connected || !navigator.onLine || !enabled[button.dataset.gameAction];
+            button.disabled = !navigator.onLine || !enabled[button.dataset.gameAction];
         }
         for (const input of panel.querySelectorAll('[data-round-id]')) input.value = round?.id ?? '';
     };
