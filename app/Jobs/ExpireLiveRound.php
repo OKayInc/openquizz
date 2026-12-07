@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Jobs;
 
 use App\Domain\Gameplay\LiveGame;
