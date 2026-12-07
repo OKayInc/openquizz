@@ -65,6 +65,7 @@ if (panel) {
         setText('[data-lobby-event]', next.event.name);
         setText('[data-event-start]', next.event.start_label);
         setText('[data-event-state]', next.event.state.charAt(0).toUpperCase() + next.event.state.slice(1));
+        show('[data-game-join]', ['live', 'paused', 'completed'].includes(next.event.state));
         show('[data-manage-registration]', next.links.registration !== null);
         const waiting = {
             scheduled: 'Waiting for the host to start.',
