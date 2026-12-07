@@ -3,6 +3,9 @@
 @section('content')
 <a href="{{ $isHost ? route('events.show', $event) : route('participants.lobby', $event) }}">Back to {{ $isHost ? 'event' : 'lobby' }}</a>
 <h1 class="h2 my-4">{{ $event->name }} — Live game</h1>
+@if ($isHost)
+    <p><a href="{{ route('game.show', $event) }}?display=1" target="_blank" rel="noopener">Open presentation screen</a></p>
+@endif
 <section class="module-card p-4" id="live-game"
     data-config="{{ json_encode(['stateUrl'=>$stateUrl,'commandUrl'=>$commandUrl,'realtime'=>$realtime,'eventId'=>$event->id,'host'=>$isHost]) }}"
     data-initial="{{ json_encode($snapshot) }}">
@@ -19,7 +22,7 @@
         <div data-question-answer class="alert alert-info mt-3" hidden></div>
     </div>
     <p data-game-message aria-live="polite">The host will start the next question.</p>
-    @if ($isHost)
+    @if ($isHost && !request()->boolean('display'))
         <section class="border-top mt-4 pt-4" aria-label="Host controls">
             <h2 class="h5">Host controls</h2>
             <div class="d-flex flex-wrap gap-2">
