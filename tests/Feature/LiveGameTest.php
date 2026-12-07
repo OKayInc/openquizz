@@ -51,16 +51,18 @@ class LiveGameTest extends TestCase
         $rounds = $event->liveRounds()->orderBy('position')->get();
         $this->assertCount(2, $rounds);
         $this->assertTrue(Str::isUuid($rounds[0]->id));
-        $this->postJson($url, ['action'=>'open'])->assertOk();
+        $this->postJson($url, ['action'=>'open','round_id'=>$rounds[1]->id])->assertOk();
+        $this->assertSame($rounds[1]->id, $event->fresh()->active_live_round_id);
         $this->postJson($url, ['action'=>'open'])->assertStatus(422);
         $this->getJson(route('game.state', $event))->assertOk()
-            ->assertSee('Question 1')->assertDontSee('PRIVATE-ANSWER');
-        $this->postJson($url, ['action'=>'close', 'round_id'=>$rounds[0]->id])->assertOk();
-        $this->postJson($url, ['action'=>'reveal','round_id'=>$rounds[0]->id])->assertOk();
-        $this->getJson(route('game.state', $event))->assertSee('PRIVATE-ANSWER-1');
+            ->assertSee('Question 2')->assertDontSee('PRIVATE-ANSWER');
+        $this->postJson($url, ['action'=>'close', 'round_id'=>$rounds[1]->id])->assertOk();
+        $this->postJson($url, ['action'=>'reveal','round_id'=>$rounds[1]->id])->assertOk();
+        $this->getJson(route('game.state', $event))->assertSee('PRIVATE-ANSWER-2');
         $this->postJson($url, ['action'=>'open'])->assertOk();
+        $this->assertSame($rounds[0]->id, $event->fresh()->active_live_round_id);
         $this->postJson($url, ['action'=>'complete'])->assertStatus(422);
-        $this->postJson($url, ['action'=>'void','round_id'=>$rounds[1]->id])->assertOk();
+        $this->postJson($url, ['action'=>'void','round_id'=>$rounds[0]->id])->assertOk();
         $this->postJson($url, ['action'=>'complete'])->assertOk();
         $this->assertSame(EventState::Completed, $event->fresh()->state);
     }
