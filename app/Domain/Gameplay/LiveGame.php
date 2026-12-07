@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Domain\Gameplay;
 
 use App\Domain\Events\EventState;
@@ -35,7 +36,7 @@ final class LiveGame
                     abort_unless($event->state === EventState::Scheduled, 422, 'Event is not scheduled.');
                     abort_if($event->payment_required, 422, 'Paid gameplay requires M7 admission verification.');
                     abort_if($event->liveRounds()->exists(), 422, 'Game is already initialized.');
-                    $questions = $event->questions()->with(['images','options'])->orderBy('position')->get();
+                    $questions = $event->questions()->with(['images', 'options'])->orderBy('position')->get();
                     abort_if($questions->isEmpty(), 422, 'An event needs questions to start.');
                     foreach ($questions as $index => $question) {
                         $round = new LiveRound;
@@ -94,7 +95,7 @@ final class LiveGame
                     break;
                 case 'open':
                     abort_unless($event->state === EventState::Live, 422);
-                    abort_if($event->liveRounds()->whereIn('state', ['open','closed'])->exists(), 422, 'Finish the current question first.');
+                    abort_if($event->liveRounds()->whereIn('state', ['open', 'closed'])->exists(), 422, 'Finish the current question first.');
                     $next = $event->liveRounds()->where('state', 'pending')
                         ->when($roundId, fn ($query) => $query->whereKey($roundId))
                         ->orderBy('position')->first();
@@ -132,10 +133,10 @@ final class LiveGame
                 case 'cancel':
                     abort_unless(in_array($event->state, [EventState::Live, EventState::Paused], true), 422);
                     if ($action === 'complete') {
-                        abort_if($event->liveRounds()->whereNotIn('state', ['revealed','voided'])->exists(), 422, 'Finish all questions before completing the event.');
+                        abort_if($event->liveRounds()->whereNotIn('state', ['revealed', 'voided'])->exists(), 422, 'Finish all questions before completing the event.');
                     } else {
-                        $event->liveRounds()->whereIn('state', ['pending','open','closed'])
-                            ->update(['state'=>'voided','deadline_at'=>null,'remaining_seconds'=>null]);
+                        $event->liveRounds()->whereIn('state', ['pending', 'open', 'closed'])
+                            ->update(['state' => 'voided', 'deadline_at' => null, 'remaining_seconds' => null]);
                     }
                     $event->state = $action === 'complete' ? EventState::Completed : EventState::Cancelled;
                     $event->save();
@@ -154,10 +155,14 @@ final class LiveGame
     {
         DB::transaction(function () use ($event, $roundId): void {
             $locked = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
-            if ($locked->state !== EventState::Live) return;
-            $round = $locked->liveRounds()->where('state','open')
+            if ($locked->state !== EventState::Live) {
+                return;
+            }
+            $round = $locked->liveRounds()->where('state', 'open')
                 ->when($roundId, fn ($query) => $query->whereKey($roundId))->first();
-            if (!$round || !$round->deadline_at || now()->lessThan($round->deadline_at)) return;
+            if (! $round || ! $round->deadline_at || now()->lessThan($round->deadline_at)) {
+                return;
+            }
             $this->close($round, $round->deadline_at);
             $this->notify($locked);
         }, 3);
@@ -184,8 +189,11 @@ final class LiveGame
     {
         $id = $event->id;
         DB::afterCommit(function () use ($id): void {
-            try { GameStateChanged::dispatch($id); }
-            catch (Throwable $exception) { report($exception); }
+            try {
+                GameStateChanged::dispatch($id);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         });
         LobbyUpdates::notify($event);
     }
@@ -198,14 +206,15 @@ final class LiveGame
         $now = CarbonImmutable::now();
         $state = $active?->state;
         if ($state === QuestionState::Open && $event->state === EventState::Live && $active->deadline_at
-            && $now->greaterThanOrEqualTo($active->deadline_at)) $state = QuestionState::Closed;
+            && $now->greaterThanOrEqualTo($active->deadline_at)) {
+            $state = QuestionState::Closed;
+        }
         $question = $active && $state !== QuestionState::Voided ? $active->question_snapshot : null;
         if ($question) {
-            $question['images'] = array_map(fn (string $id): string =>
-                URL::temporarySignedRoute('game.media', $now->addHours(12), [$event, $active, 'prompt', $id]), $question['images']);
+            $question['images'] = array_map(fn (string $id): string => URL::temporarySignedRoute('game.media', $now->addHours(12), [$event, $active, 'prompt', $id]), $question['images']);
             $question['options'] = array_map(fn (array $option): array => [
-                'id'=>$option['id'], 'label'=>$option['label'],
-                'image_url'=>$option['has_image']
+                'id' => $option['id'], 'label' => $option['label'],
+                'image_url' => $option['has_image']
                     ? URL::temporarySignedRoute('game.media', $now->addHours(12), [$event, $active, 'option', $option['id']]) : null,
             ], $question['options']);
         }
@@ -215,21 +224,22 @@ final class LiveGame
                 : max(0, (int) ceil((float) $active->deadline_at->format('U.u') - (float) $now->format('U.u')));
         }
         $data = [
-            'event'=>['id'=>$event->id,'name'=>$event->name,'state'=>$event->state->value],
-            'round'=>$active ? [
-                'id'=>$active->id,'number'=>$active->position,'state'=>$state->value,
-                'question'=>$question,'remaining_seconds'=>$seconds,
-                'deadline_at'=>$state === QuestionState::Open && $event->state === EventState::Live
+            'event' => ['id' => $event->id, 'name' => $event->name, 'state' => $event->state->value],
+            'round' => $active ? [
+                'id' => $active->id, 'number' => $active->position, 'state' => $state->value,
+                'question' => $question, 'remaining_seconds' => $seconds,
+                'deadline_at' => $state === QuestionState::Open && $event->state === EventState::Live
                     ? $active->deadline_at?->toIso8601String() : null,
-                'answer'=>$state === QuestionState::Revealed ? $active->answer_snapshot : null,
+                'answer' => $state === QuestionState::Revealed ? $active->answer_snapshot : null,
             ] : null,
-            'total'=>$rounds->count(),
-            'done'=>$rounds->filter(fn (LiveRound $r): bool =>
-                in_array($r->state, [QuestionState::Revealed, QuestionState::Voided], true))->count(),
-            'server_time'=>$now->toIso8601String(),
+            'total' => $rounds->count(),
+            'done' => $rounds->filter(fn (LiveRound $r): bool => in_array($r->state, [QuestionState::Revealed, QuestionState::Voided], true))->count(),
+            'server_time' => $now->toIso8601String(),
         ];
-        if ($host) $data['queue'] = $rounds->map(fn (LiveRound $r): array =>
-            ['id'=>$r->id,'number'=>$r->position,'state'=>$r->state->value])->all();
+        if ($host) {
+            $data['queue'] = $rounds->map(fn (LiveRound $r): array => ['id' => $r->id, 'number' => $r->position, 'state' => $r->state->value])->all();
+        }
+
         return $data;
     }
 }
