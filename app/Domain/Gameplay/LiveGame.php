@@ -203,7 +203,7 @@ final class LiveGame
             $question['images'] = array_map(fn (string $id): string =>
                 URL::temporarySignedRoute('game.media', $now->addHours(12), [$event, $active, 'prompt', $id]), $question['images']);
             $question['options'] = array_map(fn (array $option): array => [
-                'label'=>$option['label'],
+                'id'=>$option['id'], 'label'=>$option['label'],
                 'image_url'=>$option['has_image']
                     ? URL::temporarySignedRoute('game.media', $now->addHours(12), [$event, $active, 'option', $option['id']]) : null,
             ], $question['options']);
