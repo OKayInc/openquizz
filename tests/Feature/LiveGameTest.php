@@ -38,6 +38,7 @@ class LiveGameTest extends TestCase
             $question->exact_answer = 'PRIVATE-ANSWER-'.$i;
             $question->save();
         }
+
         return $event;
     }
 
@@ -46,24 +47,24 @@ class LiveGameTest extends TestCase
         $event = $this->game();
         $this->actingAs($event->creator);
         $url = route('game.command', $event);
-        $this->postJson($url, ['action'=>'start'])->assertOk();
+        $this->postJson($url, ['action' => 'start'])->assertOk();
         $this->assertSame(EventState::Live, $event->fresh()->state);
         $rounds = $event->liveRounds()->orderBy('position')->get();
         $this->assertCount(2, $rounds);
         $this->assertTrue(Str::isUuid($rounds[0]->id));
-        $this->postJson($url, ['action'=>'open','round_id'=>$rounds[1]->id])->assertOk();
+        $this->postJson($url, ['action' => 'open', 'round_id' => $rounds[1]->id])->assertOk();
         $this->assertSame($rounds[1]->id, $event->fresh()->active_live_round_id);
-        $this->postJson($url, ['action'=>'open'])->assertStatus(422);
+        $this->postJson($url, ['action' => 'open'])->assertStatus(422);
         $this->getJson(route('game.state', $event))->assertOk()
             ->assertSee('Question 2')->assertDontSee('PRIVATE-ANSWER');
-        $this->postJson($url, ['action'=>'close', 'round_id'=>$rounds[1]->id])->assertOk();
-        $this->postJson($url, ['action'=>'reveal','round_id'=>$rounds[1]->id])->assertOk();
+        $this->postJson($url, ['action' => 'close', 'round_id' => $rounds[1]->id])->assertOk();
+        $this->postJson($url, ['action' => 'reveal', 'round_id' => $rounds[1]->id])->assertOk();
         $this->getJson(route('game.state', $event))->assertSee('PRIVATE-ANSWER-2');
-        $this->postJson($url, ['action'=>'open'])->assertOk();
+        $this->postJson($url, ['action' => 'open'])->assertOk();
         $this->assertSame($rounds[0]->id, $event->fresh()->active_live_round_id);
-        $this->postJson($url, ['action'=>'complete'])->assertStatus(422);
-        $this->postJson($url, ['action'=>'void','round_id'=>$rounds[0]->id])->assertOk();
-        $this->postJson($url, ['action'=>'complete'])->assertOk();
+        $this->postJson($url, ['action' => 'complete'])->assertStatus(422);
+        $this->postJson($url, ['action' => 'void', 'round_id' => $rounds[0]->id])->assertOk();
+        $this->postJson($url, ['action' => 'complete'])->assertOk();
         $this->assertSame(EventState::Completed, $event->fresh()->state);
     }
 
@@ -74,23 +75,23 @@ class LiveGameTest extends TestCase
             $event = $this->game(1);
             $this->actingAs($event->creator);
             $url = route('game.command', $event);
-            $this->postJson($url, ['action'=>'start'])->assertOk();
-            $this->postJson($url, ['action'=>'open'])->assertOk();
+            $this->postJson($url, ['action' => 'start'])->assertOk();
+            $this->postJson($url, ['action' => 'open'])->assertOk();
             CarbonImmutable::setTestNow('2026-12-07T12:00:10Z');
-            $this->postJson($url, ['action'=>'pause'])->assertOk();
+            $this->postJson($url, ['action' => 'pause'])->assertOk();
             $round = $event->liveRounds()->sole();
             $this->assertSame(20, $round->remaining_seconds);
             $this->assertNull($round->deadline_at);
             CarbonImmutable::setTestNow('2026-12-07T12:09:00Z');
             app(LiveGame::class)->expire($event, $round->id);
             $this->assertSame(QuestionState::Open, $round->fresh()->state);
-            $this->postJson($url, ['action'=>'resume'])->assertOk();
+            $this->postJson($url, ['action' => 'resume'])->assertOk();
             $this->assertSame('2026-12-07 12:09:20', $round->fresh()->deadline_at->format('Y-m-d H:i:s'));
             CarbonImmutable::setTestNow('2026-12-07T12:09:20Z');
             app(LiveGame::class)->expire($event, $round->id);
             app(LiveGame::class)->expire($event, $round->id);
             $this->assertSame(QuestionState::Closed, $round->fresh()->state);
-            $this->postJson($url, ['action'=>'reveal','round_id'=>$round->id])->assertOk();
+            $this->postJson($url, ['action' => 'reveal', 'round_id' => $round->id])->assertOk();
         } finally {
             CarbonImmutable::setTestNow();
         }
@@ -101,18 +102,18 @@ class LiveGameTest extends TestCase
         $event = $this->game(1);
         $stranger = User::factory()->create();
         $this->actingAs($stranger);
-        $this->get(route('game.show',$event))->assertForbidden();
-        $this->getJson(route('game.state',$event))->assertForbidden();
-        $this->postJson(route('game.command',$event),['action'=>'start'])->assertForbidden();
+        $this->get(route('game.show', $event))->assertForbidden();
+        $this->getJson(route('game.state', $event))->assertForbidden();
+        $this->postJson(route('game.command', $event), ['action' => 'start'])->assertForbidden();
         $this->actingAs($event->creator);
-        $this->postJson(route('game.command',$event),['action'=>'start'])->assertOk();
-        $this->postJson(route('game.command',$event),['action'=>'open'])->assertOk();
+        $this->postJson(route('game.command', $event), ['action' => 'start'])->assertOk();
+        $this->postJson(route('game.command', $event), ['action' => 'open'])->assertOk();
         $participant = User::factory()->create();
-        $registration = $event->registrations()->make(['user_id'=>$participant->id]);
+        $registration = $event->registrations()->make(['user_id' => $participant->id]);
         $registration->save();
         $this->actingAs($participant);
-        $this->getJson(route('game.state',$event))->assertOk()
+        $this->getJson(route('game.state', $event))->assertOk()
             ->assertSee('Question 1')->assertDontSee('PRIVATE-ANSWER');
-        $this->postJson(route('game.command',$event),['action'=>'pause'])->assertForbidden();
+        $this->postJson(route('game.command', $event), ['action' => 'pause'])->assertForbidden();
     }
 }
