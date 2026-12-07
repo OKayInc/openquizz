@@ -5,6 +5,9 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration {
     public function up(): void {
+        Schema::table('trivia_events', function (Blueprint $table): void {
+            $table->uuid('active_live_round_id')->nullable();
+        });
         Schema::create('live_rounds', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('trivia_event_id')->constrained()->cascadeOnDelete();
@@ -25,5 +28,6 @@ return new class extends Migration {
             $table->index(['trivia_event_id','state']);
         });
     }
-    public function down(): void { Schema::dropIfExists('live_rounds'); }
+    public function down(): void { Schema::dropIfExists('live_rounds');
+        Schema::table('trivia_events', fn (Blueprint $table) => $table->dropColumn('active_live_round_id')); }
 };
