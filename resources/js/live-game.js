@@ -75,9 +75,22 @@ if (panel) {
         const state = snapshot.event.state;
         const rs = round?.state;
         const finished = snapshot.done === snapshot.total && snapshot.total > 0;
+        const nextSelect = element('[data-next-round]');
+        if (nextSelect) {
+            const selected = nextSelect.value;
+            nextSelect.replaceChildren();
+            for (const candidate of snapshot.queue ?? []) {
+                if (candidate.state !== 'pending') continue;
+                const option = document.createElement('option');
+                option.value = candidate.id;
+                option.textContent = `Question ${candidate.number}`;
+                nextSelect.append(option);
+            }
+            if ([...nextSelect.options].some((option) => option.value === selected)) nextSelect.value = selected;
+        }
         const enabled = {
             start: state === 'scheduled', pause: state === 'live', resume: state === 'paused',
-            open: state === 'live' && (rs === undefined || rs === 'revealed' || rs === 'voided') && !finished,
+            open: state === 'live' && (rs === undefined || rs === 'revealed' || rs === 'voided') && (snapshot.queue ?? []).some((q) => q.state === 'pending'),
             close: (state === 'live' || state === 'paused') && rs === 'open',
             reveal: (state === 'live' || state === 'paused') && rs === 'closed',
             void: (state === 'live' || state === 'paused') && (rs === 'open' || rs === 'closed'),
