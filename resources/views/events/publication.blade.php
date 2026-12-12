@@ -25,7 +25,17 @@
         <dd class="col-sm-8">{{ $event->admissionRules()->passwordRequired ? 'Required' : 'Not required' }}</dd>
         <dt class="col-sm-4">Participation / answer mode</dt>
         <dd class="col-sm-8">{{ ucfirst((string) $event->getRawOriginal('participation_mode')) }} / {{ ucfirst((string) $event->getRawOriginal('answer_mode')) }}</dd>
-        <dt class="col-sm-4">Default scoring</dt>
+        <dt class="col-sm-4">Direct-answer scoring</dt>
+        <dd class="col-sm-8">{{ $event->scoring_mode === 'all' ? 'Score every answer' : 'Stop at the first correct answer' }}</dd>
+        @if ($event->getRawOriginal('participation_mode') === 'team')
+            <dt class="col-sm-4">Team answers</dt>
+            <dd class="col-sm-8">{{ $event->team_answer_mode === 'any' ? 'Any member, first submission counts' : 'Captain only' }}</dd>
+        @endif
+        <dt class="col-sm-4">First place</dt>
+        <dd class="col-sm-8">{{ $event->allow_ties ? 'Shared winners allowed' : 'Tie-breaker required for a tie' }}</dd>
+        <dt class="col-sm-4">Buzzer speaking time</dt>
+        <dd class="col-sm-8">{{ $event->speaking_seconds }} seconds</dd>
+        <dt class="col-sm-4">Event scoring</dt>
         <dd class="col-sm-8">+{{ $event->correct_points }} / −{{ $event->incorrect_penalty }} / 0</dd>
         <dt class="col-sm-4">Default time limit</dt>
         <dd class="col-sm-8">{{ $event->question_time_limit_seconds }} seconds</dd>

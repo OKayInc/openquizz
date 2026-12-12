@@ -10,7 +10,7 @@
 @endphp
 <a href="{{ route('events.show', $event) }}">Back to event</a>
 <h1 class="h2 my-4">Configure {{ $event->name }}</h1>
-<p class="text-secondary">Draft configuration. Participant admission and live gameplay are not active yet.</p>
+<p class="text-secondary">Edit settings before publishing. Only checked-in participants can compete.</p>
 <form method="POST" action="{{ route('events.settings.update', $event) }}">
     @csrf
     @method('PATCH')
@@ -106,7 +106,7 @@
         </div>
     </section>
     <section class="module-card mb-4">
-        <h2 class="h4">Gameplay defaults</h2>
+        <h2 class="h4">Gameplay</h2>
         <div class="row g-3">
             <div class="col-md-6">
                 <label for="participation_mode" class="form-label">Participants</label>
@@ -116,11 +116,40 @@
                 </select>
             </div>
             <div class="col-md-6">
-                <label for="answer_mode" class="form-label">Answer mode</label>
+                <label for="answer_mode" class="form-label">Default answer mode</label>
                 <select id="answer_mode" name="answer_mode" class="form-select">
                     <option value="buzzer" @selected(old('answer_mode', $event->answer_mode->value) === 'buzzer')>Buzzer</option>
                     <option value="direct" @selected(old('answer_mode', $event->answer_mode->value) === 'direct')>Direct answer</option>
                 </select>
+            </div>
+            <div class="col-md-6">
+                <label for="team_answer_mode" class="form-label">Who answers in team events?</label>
+                <select id="team_answer_mode" name="team_answer_mode" class="form-select">
+                    <option value="any" @selected(old('team_answer_mode', $event->team_answer_mode) === 'any')>Any member, first submission counts</option>
+                    <option value="captain" @selected(old('team_answer_mode', $event->team_answer_mode) === 'captain')>Captain only, teammates can suggest answers</option>
+                </select>
+                <div class="form-text">Participant creators captain their teams by default. Hosts can designate a captain on the roster.</div>
+            </div>
+            <div class="col-md-6">
+                <label for="scoring_mode" class="form-label">Direct-answer scoring</label>
+                <select id="scoring_mode" name="scoring_mode" class="form-select">
+                    <option value="all" @selected(old('scoring_mode', $event->scoring_mode) === 'all')>Score every submitted answer</option>
+                    <option value="first" @selected(old('scoring_mode', $event->scoring_mode) === 'first')>Stop after the first correct answer</option>
+                </select>
+                <div class="form-text">In first-correct mode, earlier wrong answers lose points. Later answers score zero. Edits change the submission order.</div>
+            </div>
+            <div class="col-md-6">
+                <label for="allow_ties" class="form-label">Tied for first place</label>
+                <select id="allow_ties" name="allow_ties" class="form-select">
+                    <option value="1" @selected(old('allow_ties', $event->allow_ties))>Allow shared winners</option>
+                    <option value="0" @selected(! old('allow_ties', $event->allow_ties))>Play a tie-breaker</option>
+                </select>
+                <div class="form-text">Reserve tie-breaker questions in the question bank. Only the tied leaders play.</div>
+            </div>
+            <div class="col-md-6">
+                <label for="speaking_seconds" class="form-label">Buzzer speaking time (seconds)</label>
+                <input id="speaking_seconds" name="speaking_seconds" type="number" class="form-control" min="1" max="3600" required value="{{ old('speaking_seconds', $event->speaking_seconds) }}">
+                <div class="form-text">Starts when the host grants the turn. A timeout counts as a wrong answer.</div>
             </div>
             <div class="col-md-4">
                 <label for="correct_points" class="form-label">Correct answer (+ points)</label>

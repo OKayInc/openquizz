@@ -46,8 +46,8 @@ class QuestionReuseTest extends TestCase
             'correct_option' => '0',
             'option_images' => [0 => $this->png()],
             'question_images' => [$this->png('first.png'), $this->png('second.png')],
-            'correct_points' => 15,
-            'incorrect_penalty' => 35,
+            'answer_mode' => 'buzzer',
+            'buzzer_delivery' => 'phone',
             'time_limit_seconds' => 60,
         ], $overrides))->assertRedirect();
     }
@@ -73,8 +73,10 @@ class QuestionReuseTest extends TestCase
         $this->assertSame($category->id, $copy->question_category_id);
         $this->assertSame($original->prompt, $copy->prompt);
         $this->assertSame(2, $copy->position);
-        $this->assertSame(15, $copy->scoreRules()->correctPoints);
-        $this->assertSame(35, $copy->scoreRules()->incorrectPenalty);
+        $this->assertSame('buzzer', $copy->answer_mode);
+        $this->assertSame('phone', $copy->buzzer_delivery);
+        $this->assertSame(10, $copy->scoreRules()->correctPoints);
+        $this->assertSame(20, $copy->scoreRules()->incorrectPenalty);
         $this->assertSame(60, $copy->timeLimitSeconds());
         $this->assertTrue($copy->options[0]->is_correct);
         $this->assertNull($copy->options[0]->label);
@@ -121,11 +123,11 @@ class QuestionReuseTest extends TestCase
             'question_category_id' => $history->id,
             'answer_type' => 'number',
             'exact_answer' => '-12.5',
-            'correct_points' => 11,
-            'incorrect_penalty' => 22,
+            'answer_mode' => 'direct',
             'time_limit_seconds' => 40,
         ]);
-        $this->createText($source, 'Third');
+        $source->questions()->where('position', 2)->update(['correct_points' => 11, 'incorrect_penalty' => 22]); // Legacy M2 overrides.
+        $this->createText($source, 'Third', ['alternative_answers' => ['Another'], 'is_tiebreaker' => 1]);
         $this->createText($destination, 'Already there');
         $sourceIds = $source->questions()->orderBy('position')->pluck('id')->all();
         $source->state = EventState::Scheduled;
@@ -147,8 +149,12 @@ class QuestionReuseTest extends TestCase
         $this->assertSame('History', $copies[2]->category->name);
         $this->assertNotSame($history->id, $copies[2]->question_category_id);
         $this->assertSame('-12.5', $copies[2]->exact_answer);
-        $this->assertSame(11, $copies[2]->scoreRules()->correctPoints);
-        $this->assertSame(22, $copies[2]->scoreRules()->incorrectPenalty);
+        $this->assertSame('direct', $copies[2]->answer_mode);
+        $this->assertNull($copies[2]->correct_points);
+        $this->assertSame(25, $copies[2]->scoreRules()->correctPoints);
+        $this->assertSame(50, $copies[2]->scoreRules()->incorrectPenalty);
+        $this->assertTrue($copies[3]->is_tiebreaker);
+        $this->assertSame(['Another'], $copies[3]->alternative_answers);
         $this->assertSame(40, $copies[2]->timeLimitSeconds());
         $this->assertNull($copies[3]->question_category_id);
         $this->assertSame(3, $source->questions()->count());

@@ -21,6 +21,15 @@ class EventTeamController extends Controller
         return $this->done($event, 'Team created.');
     }
 
+    public function captain(Request $request, TriviaEvent $event, EventTeam $team, ManageTeams $teams): RedirectResponse
+    {
+        Gate::authorize('manage', $event);
+        $input = $request->validate(['registration_id' => ['required', 'uuid']]);
+        $teams->appointCaptain($request->user(), $event, $team, $input['registration_id']);
+
+        return redirect()->to(route('events.show', $event).'#participants')->with('status', 'Team captain updated.');
+    }
+
     public function update(Request $request, TriviaEvent $event, EventTeam $team, ManageTeams $teams): RedirectResponse
     {
         Gate::authorize('manage', $event);

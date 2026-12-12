@@ -87,7 +87,12 @@ if (panel) {
 for (const form of document.querySelectorAll('[data-question-editor]')) {
     const type = form.querySelector('[data-answer-type]');
     const sections = form.querySelectorAll('[data-answer-section]');
+    const alternatives = form.querySelector('[data-alternatives]');
+    const mode = form.querySelector('[data-default-mode]');
+    const delivery = form.querySelector('[data-buzzer-delivery]');
     const update = () => {
+        alternatives.hidden = alternatives.disabled = type.value !== 'text';
+        delivery.hidden = (mode.value || mode.dataset.defaultMode) !== 'buzzer';
         for (const section of sections) {
             const active = section.dataset.answerSection === (type.value === 'multiple_choice' ? 'multiple_choice' : 'exact');
             section.hidden = !active;
@@ -95,6 +100,7 @@ for (const form of document.querySelectorAll('[data-question-editor]')) {
         }
     };
     type.addEventListener('change', update);
+    mode.addEventListener('change', update);
     update();
 }
 

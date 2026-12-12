@@ -195,6 +195,46 @@ class ParticipantCheckInTest extends TestCase
         $this->assertSame($participant->id, $registration->fresh()->checked_in_by);
     }
 
+    public function test_late_admission_and_captain_rotation_require_a_host_and_a_gap_before_a_regular_question(): void
+    {
+        $event = $this->scheduled(['participation_mode' => 'team', 'team_answer_mode' => 'captain']);
+        $host = $event->creator;
+        $player = User::factory()->create();
+        $entry = $this->register($event, $player);
+        $teams = app(ManageTeams::class);
+        $team = $teams->create($host, $event, 'Toronto');
+        $teams->join($player, $event, $team->join_token);
+        $event->forceFill(['state' => EventState::Live])->save();
+        foreach ([1, 2] as $position) {
+            $question = $event->questions()->make(['prompt' => 'Country?', 'answer_type' => 'text', 'exact_answer' => 'Canada']);
+            $question->position = $position;
+            $question->save();
+            $event->liveRounds()->make()->forceFill([
+                'trivia_question_id' => $question->id, 'position' => $position,
+                'state' => $position === 1 ? 'open' : 'pending', 'duration_seconds' => 30,
+                'question_snapshot' => [], 'answer_snapshot' => [],
+            ])->save();
+        }
+        $attendance = route('events.registrations.check-in', [$event, $entry]);
+        $captain = route('events.teams.captain', [$event, $team]);
+        $this->actingAs($host)->patchJson($attendance, ['present' => true])->assertUnprocessable();
+        $event->liveRounds()->where('position', 1)->update(['state' => 'closed']);
+        $this->patchJson($attendance, ['present' => true])->assertUnprocessable();
+        $event->liveRounds()->where('position', 1)->update(['state' => 'revealed']);
+        $this->actingAs($player)->postJson(route('participants.check-in', $event), [
+            'registration_id' => $entry->id, 'confirm_check_in' => 1, 'expected_team_id' => $team->id,
+        ])->assertUnprocessable();
+        $this->actingAs($host)->patchJson($captain, ['registration_id' => $entry->id])->assertUnprocessable();
+        $this->get(route('events.show', $event))->assertOk()->assertSee('Check in late arrivals');
+        $this->patch($attendance, ['present' => true])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertNotNull($entry->fresh()->checked_in_at);
+        $this->patchJson($attendance, ['present' => false])->assertUnprocessable();
+        $this->patch($captain, ['registration_id' => $entry->id])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame($player->id, $team->fresh()->captain_user_id);
+        $event->liveRounds()->where('position', 2)->update(['is_tiebreaker' => true]);
+        $this->patchJson($attendance, ['present' => true])->assertUnprocessable();
+    }
+
     public function test_paid_closed_and_host_conflicting_registrations_cannot_be_checked_in(): void
     {
         $participant = User::factory()->create();

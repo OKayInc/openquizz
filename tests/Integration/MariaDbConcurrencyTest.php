@@ -16,6 +16,7 @@ use App\Models\User;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Process\Process;
@@ -163,6 +164,93 @@ class MariaDbConcurrencyTest extends TestCase
         $this->assertSame(1, $event->liveRounds()->where('state', 'open')->count());
     }
 
+    public function test_parallel_team_answers_and_identical_time_buzzes_are_serialized_and_replay_safe(): void
+    {
+        Queue::fake();
+        $event = $this->scheduled(['participation_mode' => ParticipationMode::Team, 'team_answer_mode' => 'any']);
+        $host = $event->creator;
+        $coHost = User::factory()->create();
+        $event->hosts()->attach($coHost);
+        $players = User::factory()->count(4)->create()->all();
+        $teams = app(ManageTeams::class);
+        $alpha = $teams->create($host, $event, 'Alpha');
+        $beta = $teams->create($host, $event, 'Beta');
+        $gamma = $teams->create($host, $event, 'Gamma');
+        foreach ([$alpha, $alpha, $beta, $gamma] as $i => $team) {
+            $this->registration($event, $players[$i])->forceFill([
+                'event_team_id' => $team->id, 'checked_in_at' => now(),
+            ])->save();
+        }
+
+        foreach (['direct', 'buzzer'] as $i => $mode) {
+            $question = $event->questions()->make(['prompt' => 'Team race', 'answer_type' => 'text', 'answer_mode' => $mode]);
+            $question->position = $i + 1;
+            $question->exact_answer = 'Correct';
+            $question->save();
+        }
+        $game = app(LiveGame::class);
+        $game->command($host, $event, 'start');
+        $game->command($host, $event, 'open');
+        $direct = $event->liveRounds()->where('state', 'open')->sole();
+        $this->race($event, 'submit', [$players[0], $players[1]], 1);
+        $answer = $direct->attempts()->sole();
+        $this->assertSame($alpha->id, $answer->contestant_id);
+        $this->assertContains($answer->user_id, [$players[0]->id, $players[1]->id]);
+        $this->assertSame('Answer from '.$answer->user_id, $answer->answer);
+        $game->command($host, $event, 'close', $direct->id);
+        $game->command($host, $event, 'reveal', $direct->id);
+        $entries = DB::table('score_entries')->where('play_attempt_id', $answer->id);
+        $this->assertSame(1, $entries->count());
+        $this->assertSame(-20, $answer->fresh()->awarded);
+
+        // Conflicting consoles must not compensate one incorrect score twice.
+        $this->race($event, 'correct', [$host, $coHost], 1, $answer->id);
+        $this->assertSame([-20, 30], $entries->orderBy('revision')->pluck('delta')->all());
+        $this->assertSame(10, $answer->fresh()->awarded);
+
+        $game->command($host, $event, 'open');
+        $buzzer = $event->liveRounds()->where('state', 'open')->sole();
+        $this->race($event, 'buzz', $players, 3);
+        $queue = $buzzer->attempts()->orderBy('sequence')->get();
+        $this->assertSame([1, 2, 3], $queue->pluck('sequence')->all());
+        $this->assertEqualsCanonicalizing([$alpha->id, $beta->id, $gamma->id], $queue->pluck('contestant_id')->all());
+        $this->assertSame(1, $queue->pluck('buzz_ms')->unique()->count());
+    }
+
+    /** All workers observe the same server time, even though the DB serializes the writes. */
+    private function race(TriviaEvent $event, string $action, array $actors, int $expected, string $attemptId = ''): void
+    {
+        $instant = now()->toISOString();
+        $workers = array_map(fn (User $user): Process => $this->worker($action, $event, $user, $instant, $attemptId), $actors);
+        $holder = $this->lockEvent($event);
+        try {
+            foreach ($workers as $worker) {
+                $worker->start();
+            }
+            foreach ($workers as $worker) {
+                $this->assertWorkerBlocked($worker);
+            }
+            $holder->commit();
+
+            $accepted = 0;
+            foreach ($workers as $worker) {
+                $worker->wait();
+                $this->assertTrue($worker->isSuccessful(), $worker->getErrorOutput().$worker->getOutput());
+                $accepted += (int) str_contains($worker->getOutput(), 'ACCEPTED');
+            }
+            $this->assertSame($expected, $accepted);
+            $this->assertSame($expected, DB::table('play_commands')->where('trivia_event_id', $event->id)
+                ->where('action', $action)->count());
+        } finally {
+            $this->releaseEventLock($holder);
+            foreach ($workers as $worker) {
+                if ($worker->isRunning()) {
+                    $worker->stop(1);
+                }
+            }
+        }
+    }
+
     private function scheduled(array $attributes = []): TriviaEvent
     {
         return TriviaEvent::factory()->create([
@@ -200,7 +288,7 @@ class MariaDbConcurrencyTest extends TestCase
         DB::purge('mariadb_hold');
     }
 
-    private function worker(string $action, TriviaEvent $event, User $participant, string $registrationId = '', string $teamId = ''): Process
+    private function worker(string $action, TriviaEvent $event, User $actor, string $argument = '', string $targetId = ''): Process
     {
         $code = <<<'PHP'
 require 'vendor/autoload.php';
@@ -226,6 +314,30 @@ if ($argv[1] === 'register') {
     app(\App\Domain\Gameplay\LiveGame::class)->command($user, $event, 'start');
 } elseif ($argv[1] === 'game-open') {
     app(\App\Domain\Gameplay\LiveGame::class)->command($user, $event, 'open');
+} elseif (in_array($argv[1], ['buzz', 'submit', 'correct'], true)) {
+    \Carbon\CarbonImmutable::setTestNow($argv[4]);
+    $service = app(\App\Domain\Gameplay\PlayService::class);
+    $input = [
+        'action' => $argv[1],
+        'round_id' => $event->active_live_round_id,
+        'request_id' => (string) \Illuminate\Support\Str::uuid7(),
+    ];
+    if ($argv[1] === 'submit') {
+        $input['answer'] = 'Answer from '.$user->id;
+    } elseif ($argv[1] === 'correct') {
+        $input += ['attempt_id' => $argv[5], 'correct' => true, 'reason' => 'Host accepted the alternative'];
+    }
+    try {
+        $service->act($user, $event, $input);
+    } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+        if ($exception->getStatusCode() !== 422) {
+            throw $exception;
+        }
+        fwrite(STDOUT, "LOST\n");
+        exit(0);
+    }
+    $service->act($user, $event, $input);
+    fwrite(STDOUT, "ACCEPTED\n");
 } else {
     throw new \RuntimeException('Unknown concurrency test operation.');
 }
@@ -234,7 +346,7 @@ PHP;
 
         $db = config('database.connections.mariadb');
         $process = new Process([
-            PHP_BINARY, '-r', $code, '--', $action, $event->id, $participant->id, $registrationId, $teamId,
+            PHP_BINARY, '-r', $code, '--', $action, $event->id, $actor->id, $argument, $targetId,
         ], base_path(), [
             'APP_ENV' => 'testing',
             'APP_KEY' => (string) config('app.key'),

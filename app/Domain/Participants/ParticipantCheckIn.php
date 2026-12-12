@@ -30,12 +30,22 @@ final class ParticipantCheckIn
         });
     }
 
+    public static function betweenQuestions(TriviaEvent $event): bool
+    {
+        return in_array($event->state, [EventState::Live, EventState::Paused], true)
+            && ! $event->payment_required
+            && ! $event->liveRounds()->whereIn('state', ['open', 'closed'])->exists()
+            && $event->liveRounds()->where('state', 'pending')->where('is_tiebreaker', false)->exists();
+    }
+
     public function mark(User $actor, TriviaEvent $event, string $registrationId, bool $present = true): void
     {
         DB::transaction(function () use ($actor, $event, $registrationId, $present): void {
             $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
             Gate::forUser($actor->fresh())->authorize('manage', $event);
-            $this->assertScheduled($event);
+            if ($event->state !== EventState::Scheduled) {
+                abort_unless($present && self::betweenQuestions($event), 422, 'Late check-in is available only between regular questions.');
+            }
             $registration = $event->registrations()->with('user')->findOrFail($registrationId);
             if ($present) {
                 $this->assertEligible($registration, $event);
@@ -94,6 +104,6 @@ final class ParticipantCheckIn
         $registration->checked_in_by = $present ? $actor->id : null;
         $registration->save();
         AuditLog::record($present ? 'participant.checked_in' : 'participant.check_in_undone', $actor, $event, $registration->user);
-        LobbyUpdates::notify($event);
+        LobbyUpdates::notify($event, refreshGame: true);
     }
 }

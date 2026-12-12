@@ -68,7 +68,7 @@
                     <h3 class="h4" data-team-name>{{ $lobbyTeam['name'] ?? '' }}</h3>
                     <h4 class="h6 mt-3">Team members</h4>
                     <ul data-team-members>
-                        @foreach ($lobbyTeam['members'] ?? [] as $member)<li>{{ $member['name'] }}</li>@endforeach
+                        @foreach ($lobbyTeam['members'] ?? [] as $member)<li>{{ $member['name'] }}{{ $member['captain'] ? ' (captain)' : '' }}</li>@endforeach
                     </ul>
                     <div class="mt-4" data-team-share>
                         @include('participants.join-link', ['shareId' => 'team-join-link', 'shareUrl' => $lobbyTeam['join_url'] ?? '', 'shareTitle' => 'Invite teammates', 'shareDescription' => 'Share this link with your teammates. They must register for the event before joining your team.'])

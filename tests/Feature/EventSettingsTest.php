@@ -61,6 +61,25 @@ class EventSettingsTest extends TestCase
         $this->assertDatabaseHas('audit_entries', ['action' => 'event.configured', 'trivia_event_id' => $event->id]);
     }
 
+    public function test_gameplay_rules_are_event_scoped_and_validated(): void
+    {
+        $event = TriviaEvent::factory()->create()->fresh();
+        $url = route('events.settings.update', $event);
+        $this->assertSame('all', $event->scoring_mode);
+        $this->assertSame('any', $event->team_answer_mode);
+        $this->assertTrue($event->allow_ties);
+        $this->assertSame(10, $event->speaking_seconds);
+        $settings = $this->settings(['scoring_mode' => 'first', 'team_answer_mode' => 'captain', 'allow_ties' => '0', 'speaking_seconds' => 15]);
+        $this->actingAs($event->creator)->patch($url, $settings)->assertSessionHasNoErrors();
+        $this->patchJson($url, $this->settings(['scoring_mode' => 'extra', 'team_answer_mode' => 'all', 'allow_ties' => 'sometimes', 'speaking_seconds' => 0]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['scoring_mode', 'team_answer_mode', 'allow_ties', 'speaking_seconds']);
+        $event->refresh();
+        $this->assertSame('first', $event->scoring_mode);
+        $this->assertSame('captain', $event->team_answer_mode);
+        $this->assertFalse($event->allow_ties);
+        $this->assertSame(15, $event->speaking_seconds);
+    }
+
     public function test_event_inherits_its_creators_zone_once_and_its_host_can_schedule_in_another_zone(): void
     {
         $this->withoutVite();

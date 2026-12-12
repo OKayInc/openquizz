@@ -98,7 +98,7 @@ if (panel) {
         panel.querySelectorAll('[data-expected-team-id]').forEach((input) => { input.value = next.team?.id ?? ''; });
         const members = panel.querySelector('[data-team-members]');
         if (members) {
-            const names = next.team?.members?.map((member) => member.name) ?? [];
+            const names = next.team?.members?.map((member) => member.name + (member.captain ? ' (captain)' : '')) ?? [];
             if (members.dataset.names !== JSON.stringify(names)) {
                 members.replaceChildren(...names.map((name) => {
                     const item = document.createElement('li');

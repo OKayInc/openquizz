@@ -42,6 +42,8 @@ class TriviaEvent extends Model
             'published_at' => 'immutable_datetime',
             'participation_mode' => ParticipationMode::class,
             'answer_mode' => AnswerMode::class,
+            'allow_ties' => 'boolean',
+            'speaking_seconds' => 'integer',
             'correct_points' => 'integer',
             'incorrect_penalty' => 'integer',
             'question_time_limit_seconds' => 'integer',

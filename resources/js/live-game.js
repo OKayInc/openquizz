@@ -1,181 +1,217 @@
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
+import { watchChanges } from './live-game-state.js';
+import { createGameView } from './live-game-view.js';
+import '../css/live-game.css';
 
 const panel = document.getElementById('live-game');
 if (panel) {
     const config = JSON.parse(panel.dataset.config);
+    const view = createGameView(panel, config.host);
+    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    const headers = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
     let snapshot = JSON.parse(panel.dataset.initial);
     panel.dataset.initial = '';
-    let lastRefresh = Date.now();
+    let synced = performance.now();
+    let expiry;
+    let lastRead = 0;
+    let scheduledRead;
+    // A projection and a host console can share one account's read limit.
+    const minGap = config.host || !config.playUrl ? 1600 : 700;
     let pending = false;
+    let queued = false;
+    let writing = false;
     let connected = false;
     let stopped = false;
+    let retry;
     let echo;
     let controller;
-    const element = (selector) => panel.querySelector(selector);
-    const text = (selector, value) => {
-        const node = element(selector);
-        if (node) node.textContent = value ?? '';
-    };
-    const reset = (node) => { if (node) node.replaceChildren(); };
-    const render = () => {
-        if (!snapshot || snapshot.event.id !== config.eventId) return;
-        text('[data-game-state]', snapshot.event.state);
-        const round = snapshot.round;
-        const question = round?.question;
-        text('[data-round-number]', round ? `Question ${round.number} / ${snapshot.total} · ${round.state}` : 'Waiting for the host');
-        element('[data-question-area]').hidden = !question;
-        text('[data-question-prompt]', question?.prompt);
-        text('[data-game-message]', !round ? 'Waiting for the host to start.'
-            : round.state === 'closed' ? 'Time is up. Waiting for answer reveal.'
-                : snapshot.event.state === 'paused' ? 'Game paused by the host.'
-                    : round.state === 'revealed' ? 'Answer revealed.'
-                        : round.state === 'voided' ? 'Question voided.'
-                            : round.state === 'open' ? 'Question open.' : 'Waiting for the next question.');
-        const images = element('[data-question-images]');
-        reset(images);
-        for (const url of question?.images ?? []) {
-            const image = document.createElement('img');
-            image.src = url;
-            image.alt = 'Question illustration';
-            image.className = 'img-fluid rounded';
-            image.style.maxHeight = '320px';
-            images.append(image);
+
+    function tick() {
+        if (stopped) return;
+        const deadline = view.tick(snapshot, performance.now() - synced);
+        if (deadline && deadline !== expiry) {
+            expiry = deadline;
+            refresh();
         }
-        const options = element('[data-question-options]');
-        reset(options);
-        for (const [index, option] of (question?.options ?? []).entries()) {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'col-md-6';
-            const card = document.createElement('div');
-            card.className = 'border rounded p-3 h-100 fs-4';
-            const label = document.createElement('div');
-            label.textContent = `${String.fromCharCode(65 + index)}. ${option.label ?? ''}`;
-            card.append(label);
-            if (option.image_url) {
-                const image = document.createElement('img');
-                image.src = option.image_url;
-                image.alt = `Option ${index + 1}`;
-                image.className = 'img-fluid rounded';
-                card.append(image);
-            }
-            wrapper.append(card);
-            options.append(wrapper);
-        }
-        const answerBox = element('[data-question-answer]');
-        answerBox.hidden = !round?.answer;
-        if (round?.answer) {
-            const answer = round.answer;
-            const choices = answer.correct_option_ids ?? [];
-            const correctLabels = (question?.options ?? []).filter((option) => choices.includes(option.id)).map((option) => option.label ?? '(image answer)');
-            answerBox.textContent = answer.exact_answer !== null
-                ? `Answer: ${answer.exact_answer}`
-                : `Correct option(s): ${correctLabels.join(', ') || 'none'}`;
-        } else answerBox.textContent = '';
-        const state = snapshot.event.state;
-        const rs = round?.state;
-        const finished = snapshot.done === snapshot.total && snapshot.total > 0;
-        const nextSelect = element('[data-next-round]');
-        if (nextSelect) {
-            const selected = nextSelect.value;
-            nextSelect.replaceChildren();
-            for (const candidate of snapshot.queue ?? []) {
-                if (candidate.state !== 'pending') continue;
-                const option = document.createElement('option');
-                option.value = candidate.id;
-                option.textContent = `Question ${candidate.number}`;
-                nextSelect.append(option);
-            }
-            if ([...nextSelect.options].some((option) => option.value === selected)) nextSelect.value = selected;
-        }
-        const enabled = {
-            start: state === 'scheduled', pause: state === 'live', resume: state === 'paused',
-            open: state === 'live' && (rs === undefined || rs === 'revealed' || rs === 'voided') && (snapshot.queue ?? []).some((q) => q.state === 'pending'),
-            close: (state === 'live' || state === 'paused') && rs === 'open',
-            reveal: (state === 'live' || state === 'paused') && rs === 'closed',
-            void: (state === 'live' || state === 'paused') && (rs === 'open' || rs === 'closed'),
-            complete: (state === 'live' || state === 'paused') && finished,
-            cancel: state === 'live' || state === 'paused',
-        };
-        for (const button of panel.querySelectorAll('[data-game-action]')) {
-            button.disabled = !navigator.onLine || !enabled[button.dataset.gameAction];
-        }
-        for (const input of panel.querySelectorAll('[data-round-id]')) input.value = round?.id ?? '';
-    };
-    const tick = () => {
-        const round = snapshot?.round;
-        let seconds = round?.remaining_seconds;
-        if (round?.deadline_at && snapshot?.event.state === 'live') {
-            const serverAtRead = Date.parse(snapshot.server_time);
-            const deadline = Date.parse(round.deadline_at);
-            const elapsed = (Date.now() - lastRefresh) / 1000;
-            seconds = Math.max(0, Math.ceil((deadline - serverAtRead) / 1000 - elapsed));
-        }
-        text('[data-question-timer]', round?.state === 'open' && seconds != null ? `${seconds}s` : '');
-    };
-    const refresh = async () => {
-        if (pending || stopped) return;
-        pending = true;
+    }
+
+    function stop(denied) {
+        stopped = true;
+        clearInterval(ticker);
+        clearInterval(poller);
+        clearTimeout(scheduledRead);
         controller?.abort();
+        echo?.disconnect();
+        if (denied) {
+            snapshot = null;
+            retry = null;
+            panel.textContent = 'Access ended. Sign in again or return to the event lobby.';
+        }
+    }
+
+    function invalidate() {
+        if (stopped || scheduledRead || writing) return;
+        scheduledRead = setTimeout(() => {
+            scheduledRead = null;
+            refresh();
+        }, Math.max(0, lastRead + minGap - performance.now()));
+    }
+
+    // A burst of invalidations needs at most one trailing read. Never apply a
+    // snapshot taken before a local command after that command has completed.
+    async function refresh() {
+        if (stopped || document.hidden || !navigator.onLine) return;
+        if (pending || writing) {
+            queued = true;
+            return;
+        }
+        clearTimeout(scheduledRead);
+        scheduledRead = null;
+        lastRead = performance.now();
+        pending = true;
+        queued = false;
         controller = new AbortController();
+        const { signal } = controller;
+        const timeout = setTimeout(() => controller.abort(), 8000);
         try {
-            const response = await fetch(config.stateUrl, {
-                headers: { Accept: 'application/json' }, credentials: 'same-origin',
-                cache: 'no-store', signal: controller.signal,
-            });
-            if (response.status === 401 || response.status === 403 || response.status === 404) {
-                stopped = true;
-                snapshot = null;
-                reset(element('[data-question-images]'));
-                reset(element('[data-question-options]'));
-                element('[data-question-area]').hidden = true;
-                text('[data-game-connection]', 'Access revoked.');
-                echo?.disconnect();
-                return;
-            }
-            if (!response.ok) throw new Error('Unable to refresh.');
+            const response = await fetch(config.stateUrl, { headers, credentials: 'same-origin', cache: 'no-store', signal });
+            if (signal.aborted || stopped) return;
+            if (response.redirected || [401, 403, 404, 410, 419].includes(response.status)) return stop(true);
+            if (!response.ok) throw new Error('Refresh unavailable');
             const next = await response.json();
-            if (next.event?.id !== config.eventId) throw new Error('Wrong event.');
+            if (signal.aborted || stopped || !navigator.onLine) return;
+            if (next.event?.id !== config.eventId || !next.play) throw new Error('Invalid snapshot');
+            if (next.round?.id !== snapshot.round?.id) {
+                retry = null;
+                view.error();
+                panel.querySelector('[data-reserve]')?.reset();
+            }
             snapshot = next;
-            lastRefresh = Date.now();
-            text('[data-game-connection]', connected ? 'Live connection' : 'Polling for changes');
-            render();
+            synced = performance.now();
+            view.render(snapshot);
+            view.connection(connected ? 'Live connection' : 'Polling for changes');
             tick();
         } catch {
-            text('[data-game-connection]', 'Reconnecting…');
-        } finally { pending = false; }
+            if (!stopped) view.connection('Reconnecting…');
+        } finally {
+            clearTimeout(timeout);
+            pending = false;
+            if (queued) setTimeout(refresh, 150);
+        }
+    }
+
+    async function send(url, payload) {
+        if (!url || !payload || stopped || writing || !navigator.onLine) return;
+        writing = true;
+        controller?.abort();
+        retry = null;
+        view.error();
+        view.lock(true);
+        try {
+            const response = await fetch(url, {
+                method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(10000),
+                headers: { ...headers, 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            if (stopped) return;
+            if (response.redirected || [401, 419].includes(response.status)) return stop(true);
+            if (response.status >= 500) throw new Error('Server unavailable');
+            if (response.ok && payload.action === 'suggest') view.suggested();
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                if (!stopped) view.error(Object.values(data.errors ?? {}).flat()[0] ?? data.message ?? 'Action unavailable. Check the current round.');
+            }
+        } catch {
+            if (stopped) return;
+            // Retry only an explicit user request, carrying the identical
+            // idempotency key so a lost response cannot reorder the entry.
+            if (payload.request_id) retry = () => send(url, payload);
+            view.error('Could not confirm this action. Check the current round.', Boolean(retry));
+        } finally {
+            writing = false;
+            if (!stopped) {
+                view.lock(!navigator.onLine);
+                refresh();
+            }
+        }
+    }
+
+    function play(action) {
+        if (action) send(config.playUrl, { request_id: crypto.randomUUID(), ...action });
+    }
+
+    panel.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const form = event.target;
+        if (form.id === 'answer-form' && !form.hidden) {
+            const data = new FormData(form);
+            play({ action: form.dataset.action, round_id: snapshot.round.id, answer: data.get('option') ?? data.get('answer') });
+        } else if (form.matches('[data-reserve]')) {
+            play({ action: 'reserve', ...Object.fromEntries(new FormData(form)) });
+        } else if (form.matches('[data-correct-form]')) {
+            const correction = view.readCorrection();
+            if (correction && window.confirm('Correct this result and recalculate the standings?')) play(correction);
+        }
+    });
+
+    const confirm = {
+        start: 'Start the event? This freezes the questions and closes check-in.',
+        void: 'Void this question and reverse all of its points?',
+        cancel: 'Cancel the entire event? This cannot be undone.',
+        complete: 'Complete the event? You will no longer be able to correct results.',
     };
-    render();
-    tick();
+    panel.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (!button || button.disabled || button.hidden) return;
+        if (button.matches('[data-retry]')) return retry?.();
+        const { action, command, attempt, correct } = button.dataset;
+        if (command) {
+            if (confirm[command] && !window.confirm(confirm[command])) return;
+            const id = command === 'open' ? panel.querySelector('[data-next-round]').value : snapshot.round?.id;
+            send(config.commandUrl, { action: command, round_id: id });
+        } else if (action) {
+            play({
+                action, round_id: snapshot.round.id, attempt_id: attempt,
+                correct: correct == null ? undefined : correct === 'true',
+            });
+        }
+    });
+
     const ticker = setInterval(tick, 250);
-    const poller = setInterval(refresh, 5000);
-    window.addEventListener('online', refresh);
+    const poller = setInterval(invalidate, 5000);
+    view.render(snapshot);
+    view.lock(!navigator.onLine);
+    tick();
+    refresh();
+    window.addEventListener('offline', () => {
+        if (stopped) return;
+        controller?.abort();
+        view.lock(true);
+        view.connection('Offline · No submissions');
+    });
+    window.addEventListener('online', () => {
+        if (stopped) return;
+        view.lock(writing);
+        refresh();
+    });
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
     if (config.realtime?.key) {
         window.Pusher = Pusher;
-        echo = new Echo({
-            broadcaster: 'reverb', key: config.realtime.key,
-            wsHost: config.realtime.host, wsPort: config.realtime.port,
-            wssPort: config.realtime.port, forceTLS: config.realtime.scheme === 'https',
-            enabledTransports: ['ws','wss'],
-        });
-        echo.private(config.realtime.channel).listen('.game.changed', (message) => {
-            if (message.event_id === config.eventId) refresh();
-        });
-        echo.connector.pusher.connection.bind('state_change', ({ current }) => {
-            connected = current === 'connected';
-            text('[data-game-connection]', connected ? 'Live connection' : 'Polling for changes');
-            if (connected) refresh();
-            render();
-        });
+        try {
+            echo = new Echo({
+                broadcaster: 'reverb', key: config.realtime.key,
+                wsHost: config.realtime.host, wsPort: config.realtime.port, wssPort: config.realtime.port,
+                forceTLS: config.realtime.scheme === 'https', enabledTransports: ['ws', 'wss'],
+                auth: { headers: { 'X-CSRF-TOKEN': csrf } },
+            });
+            watchChanges(echo, config, invalidate, (ready) => { connected = ready; });
+        } catch {
+            echo?.disconnect();
+            view.connection('Polling for changes');
+        }
     }
     window.addEventListener('pageshow', (event) => { if (event.persisted) window.location.reload(); });
-    window.addEventListener('pagehide', () => {
-        stopped = true;
-        clearInterval(ticker);
-        clearInterval(poller);
-        controller?.abort();
-        echo?.disconnect();
-    });
+    window.addEventListener('pagehide', () => stop(false));
 }

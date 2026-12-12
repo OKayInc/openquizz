@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Events\EventState;
 use App\Domain\Identity\AuditLog;
+use App\Domain\Participants\DeregisterParticipants;
 use App\Domain\Participants\ManageTeams;
 use App\Domain\Participants\ParticipationMode;
 use App\Events\ParticipantLobbyChanged;
@@ -39,6 +40,7 @@ class TeamMembershipTest extends TestCase
         $teams = new ManageTeams;
         $hostTeam = $teams->create($event->creator, $event, 'Host-created team');
         $this->assertSame(0, $hostTeam->registrations()->count());
+        $this->assertNull($hostTeam->captain_user_id);
         $this->assertSame(0, $event->registrations()->count());
 
         $participant = User::factory()->create();
@@ -46,12 +48,57 @@ class TeamMembershipTest extends TestCase
         $registration = $this->registration($participant, $event);
         $team = $teams->create($participant, $event, "  Blue\t  Jays  ", $registration->id);
         $this->assertSame('Blue Jays', $team->name);
+        $this->assertSame($participant->id, $team->captain_user_id);
         $this->assertSame($registration->id, $team->registrations()->sole()->id);
         $this->assertSame($team->id, $registration->fresh()->event_team_id);
         $this->assertTrue(Str::isUuid($team->id, 7));
         $this->assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', $team->join_token);
         $this->assertArrayNotHasKey('join_token', $team->toArray());
         $this->assertTrue(Str::isUuid(DB::table('audit_entries')->where('action', 'team.joined')->sole()->id, 7));
+    }
+
+    public function test_only_a_local_host_can_appoint_an_eligible_teammate_and_departure_clears_the_role(): void
+    {
+        $this->withoutVite();
+        $event = $this->event(['team_answer_mode' => 'captain']);
+        $host = $event->creator;
+        $teams = new ManageTeams;
+        $team = $teams->create($host, $event, 'Team A');
+        $other = $teams->create($host, $event, 'Team B');
+        $player = User::factory()->create();
+        $entry = $this->registration($player, $event);
+        $teams->join($player, $event, $team->join_token);
+        $payload = ['registration_id' => $entry->id];
+        $url = route('events.teams.captain', [$event, $team]);
+        $this->actingAs($player)->patchJson($url, $payload)->assertForbidden();
+        $this->actingAs($host)->patchJson(route('events.teams.captain', [$event, $other]), $payload)->assertNotFound();
+        $this->get(route('events.show', $event))->assertOk()->assertSee('Make captain');
+        $this->patch($url, $payload)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame($player->id, $team->fresh()->captain_user_id);
+        $this->get(route('events.show', $event))->assertSee('Captain');
+        $this->actingAs($player)->getJson(route('participants.lobby.snapshot', $event))->assertJsonPath('team.members.0.captain', true);
+        $teams->assign($host, $event, $entry->id, $other->id);
+        $this->assertNull($team->fresh()->captain_user_id);
+        $this->assertNull($other->fresh()->captain_user_id);
+        $teams->appointCaptain($host, $event, $other, $entry->id);
+        app(DeregisterParticipants::class)->remove($host, $event, $entry->id);
+        $this->assertNull($other->fresh()->captain_user_id);
+    }
+
+    public function test_migration_backfills_only_a_creator_still_on_the_team(): void
+    {
+        $event = $this->event();
+        $player = User::factory()->create();
+        $this->registration($player, $event);
+        $teams = new ManageTeams;
+        $owned = $teams->create($player, $event, 'Playing team');
+        $empty = $teams->create($event->creator, $event, 'Team without players');
+        $migration = require database_path('migrations/2026_12_12_010000_add_gameplay_configuration.php');
+        $migration->down();
+        $this->assertFalse(Schema::hasColumn('event_teams', 'captain_user_id'));
+        $migration->up();
+        $this->assertSame($player->id, $owned->fresh()->captain_user_id);
+        $this->assertNull($empty->fresh()->captain_user_id);
     }
 
     public function test_team_names_are_normalized_unique_within_each_event_and_validated_before_writes(): void
@@ -123,6 +170,7 @@ class TeamMembershipTest extends TestCase
         $this->assertDatabaseCount('event_deregistrations', 0);
         $this->assertSame(1, DB::table('audit_entries')->where('action', 'team.left')->count());
         $this->assertSame(0, $team->registrations()->count());
+        $this->assertNull($team->fresh()->captain_user_id);
         $teams->join($actor, $event, $team->join_token);
         $this->assertSame($team->id, $registration->fresh()->event_team_id);
     }

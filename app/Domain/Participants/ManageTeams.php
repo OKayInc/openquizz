@@ -106,6 +106,39 @@ final class ManageTeams
         });
     }
 
+    public function appointCaptain(User $actor, TriviaEvent $event, EventTeam $team, string $registrationId): void
+    {
+        DB::transaction(function () use ($actor, $event, $team, $registrationId): void {
+            $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
+            $actor = $actor->fresh();
+            Gate::forUser($actor)->authorize('manage', $event);
+            abort_unless($event->participation_mode === ParticipationMode::Team && ! $event->payment_required, 422);
+            $team = $event->teams()->findOrFail($team->id);
+            $entry = $event->registrations()->where('event_team_id', $team->id)->with('user')->findOrFail($registrationId);
+            $this->eligible($entry->user, $event);
+            if ($event->state !== EventState::Scheduled) {
+                abort_unless(ParticipantCheckIn::betweenQuestions($event) && $entry->checked_in_at !== null,
+                    422, 'During play, change captains between questions and choose a checked-in teammate.');
+            }
+            if ($team->captain_user_id === $entry->user_id) {
+                return;
+            }
+            $team->captain_user_id = $entry->user_id;
+            $team->save();
+            AuditLog::record('team.captain_assigned', $actor, $event, $entry->user);
+            LobbyUpdates::notify($event, refreshGame: true);
+        });
+    }
+
+    /** Called under the event lock when a member leaves, transfers or deregisters. */
+    public static function clearCaptain(TriviaEvent $event, EventRegistration $entry): void
+    {
+        if ($entry->event_team_id !== null) {
+            $event->teams()->whereKey($entry->event_team_id)->where('captain_user_id', $entry->user_id)
+                ->update(['captain_user_id' => null]);
+        }
+    }
+
     public function rename(User $actor, TriviaEvent $event, EventTeam $team, string $name): void
     {
         DB::transaction(function () use ($actor, $event, $team, $name): void {
@@ -227,6 +260,11 @@ final class ManageTeams
         abort_unless($registration->trivia_event_id === $event->id && ($team === null || $team->trivia_event_id === $event->id), 404);
         if ($registration->event_team_id === $team?->id) {
             return false;
+        }
+        self::clearCaptain($event, $registration);
+        if ($team !== null && $team->captain_user_id === null && $team->created_by === $registration->user_id) {
+            $team->captain_user_id = $registration->user_id;
+            $team->save();
         }
         $registration->team()->associate($team);
         $registration->checked_in_at = null;

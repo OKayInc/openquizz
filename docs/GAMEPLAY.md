@@ -1,5 +1,9 @@
 # Gameplay rules and state machines
 
+[M5 gameplay and acceptance](M5.md) is the current specification. The M0
+state diagrams below describe the original foundation. M4 and M5 preserve
+remaining time while paused. Closing entries retains valid buzzer turns.
+
 ## Requirements carried into M0
 
 - The server/database are authoritative.
@@ -75,19 +79,7 @@ These are architectural requirements, not claims that M0 already implements a ga
 - Close/reveal/advance commands must remain consistent when co-hosts act at once.
 - Keep correct answers out of participant and display payloads before disclosure.
 
-## Choices to settle before implementing the corresponding gameplay use cases
+## M5 decisions
 
-The earlier roadmap had not approved these. M0 avoids silently implementing them:
-
-1. First-buzz lockout vs. a retained ordered queue; whether an incorrect answer
-   passes control to the next queued player or reopens buzzing.
-2. Whether a buzzer winner's answer clock is separate, and whether pausing extends
-   the deadline. The current acceptance rule grants no implicit extension.
-3. Which team member may submit and whether submissions may be changed.
-4. Exact-answer normalization: case, whitespace, accents, decimal representation,
-   date format, aliases, and explicitly configured tolerances, if any. No fuzzy
-   matching is implemented by M0.
-5. Tie handling, late joining, reconnection identity, and host adjudication/appeals.
-
-These decisions do not block foundation installation or its acceptance tests;
-they must be resolved before the gameplay milestone is considered complete.
+See [the M5 rules](M5.md) for direct scoring, queue priority, independent
+speaking clocks, team authority, answer normalization, review, and tied leaders.

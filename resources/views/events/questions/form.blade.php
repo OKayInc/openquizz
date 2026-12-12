@@ -104,25 +104,44 @@
         <legend class="h4">Exact answer</legend>
         <label for="exact-answer" class="form-label">Correct answer</label>
         <input id="exact-answer" name="exact_answer" class="form-control" maxlength="2000" value="{{ old('exact_answer', $question?->exact_answer) }}">
-        <div class="form-text">Text: enter the exact word or phrase. Number: use a plain decimal such as -12.5, without units or thousands separators. Date: use YYYY-MM-DD. Only the selected answer format is saved.</div>
+        <div class="form-text">Use a word or phrase, a decimal such as −12.5 or −12,5 without grouping or units, or a full date in YYYY-MM-DD format.</div>
+        <fieldset class="mt-3" data-alternatives>
+            <label for="alternatives" class="form-label">Alternative correct text answers (optional)</label>
+            @php($alternatives = old('alternative_answers', implode("\n", $question?->alternative_answers ?? [])))
+            <textarea id="alternatives" name="alternative_answers" class="form-control" rows="3" aria-describedby="alternatives-help">{{ is_string($alternatives) ? $alternatives : '' }}</textarea>
+            <div id="alternatives-help" class="form-text">Enter one per line, up to 100. Text matching ignores case, accents, punctuation and repeated spaces.</div>
+        </fieldset>
     </fieldset>
     <section class="module-card mb-4">
-        <h2 class="h4">Optional question-specific rules</h2>
-        <p class="text-secondary">Leave blank to inherit the event defaults. To override scoring, enter both the reward and penalty.</p>
+        <h2 class="h4">How to play this question</h2>
         <div class="row g-3">
             <div class="col-md-4">
-                <label for="points" class="form-label">Correct answer (+)</label>
-                <input id="points" name="correct_points" type="number" class="form-control" min="1" max="999999" placeholder="{{ $event->correct_points }}" value="{{ old('correct_points', $question?->correct_points) }}">
+                <label for="question-mode" class="form-label">Answer mode</label>
+                <select id="question-mode" class="form-select" name="answer_mode" data-default-mode="{{ $event->answer_mode->value }}">
+                    <option value="" @selected(! old('answer_mode', $question?->answer_mode))>Event default ({{ $event->answer_mode->value }})</option>
+                    <option value="direct" @selected(old('answer_mode', $question?->answer_mode) === 'direct')>Direct answer</option>
+                    <option value="buzzer" @selected(old('answer_mode', $question?->answer_mode) === 'buzzer')>Buzzer</option>
+                </select>
             </div>
-            <div class="col-md-4">
-                <label for="penalty" class="form-label">Incorrect penalty (−)</label>
-                <input id="penalty" name="incorrect_penalty" type="number" class="form-control" min="2" max="1000000" placeholder="{{ $event->incorrect_penalty }}" value="{{ old('incorrect_penalty', $question?->incorrect_penalty) }}">
+            <div class="col-md-4" data-buzzer-delivery>
+                <label for="buzzer-delivery" class="form-label">After buzzing</label>
+                <select id="buzzer-delivery" class="form-select" name="buzzer_delivery">
+                    <option value="verbal" @selected(old('buzzer_delivery', $question?->buzzer_delivery ?? 'verbal') === 'verbal')>Answer aloud</option>
+                    <option value="phone" @selected(old('buzzer_delivery', $question?->buzzer_delivery) === 'phone')>Submit by phone, then speak</option>
+                </select>
             </div>
             <div class="col-md-4">
                 <label for="seconds" class="form-label">Time limit (seconds)</label>
                 <input id="seconds" name="time_limit_seconds" type="number" class="form-control" min="1" max="3600" placeholder="{{ $event->question_time_limit_seconds }}" value="{{ old('time_limit_seconds', $question?->time_limit_seconds) }}">
             </div>
         </div>
+        <div class="form-check mt-3">
+            <input type="hidden" name="is_tiebreaker" value="0">
+            <input id="reserve" type="checkbox" class="form-check-input" value="1" name="is_tiebreaker" @checked(old('is_tiebreaker', $question?->is_tiebreaker))>
+            <label for="reserve" class="form-check-label">Reserve for a first-place tie-breaker</label>
+            <div class="form-text">Reserved questions skip regular play. The first correct answer wins.{{ $event->allow_ties ? ' This event currently allows ties.' : '' }}</div>
+        </div>
+        <p class="form-text mb-0">Event scoring applies to all regular questions (+{{ $event->correct_points }} / −{{ $event->incorrect_penalty }}). Leave the time limit blank to use the event default.</p>
     </section>
     <button class="btn btn-primary" type="submit">Save question</button>
     <a href="{{ route('events.questions.index', $event) }}" class="btn btn-outline-secondary">Cancel</a>

@@ -54,6 +54,9 @@
     @php($canCheckIn = $canDeregister && ! $event->payment_required)
     @php($teamEvent = $event->participation_mode === \App\Domain\Participants\ParticipationMode::Team)
     <p><strong>{{ $checkInCount }}</strong> {{ $checkInCount === 1 ? 'participant checked in' : 'participants checked in' }}.</p>
+    @if ($betweenQuestions)
+        <p class="small text-secondary">Check in late arrivals before opening the next question. Only checked-in players can compete.</p>
+    @endif
     @if ($canCheckIn)
         <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
             <span>Participant self check-in is <strong>{{ $event->check_in_open ? 'open' : 'closed' }}</strong>.</span>
@@ -94,6 +97,16 @@
                             @if ($teamEvent)
                                 <td>
                                     <span>{{ $registration->team_name ?? 'No team yet' }}</span>
+                                    @if ($registration->captain_user_id === $registration->user_id)
+                                        <span class="badge text-bg-primary">Captain</span>
+                                    @elseif ($registration->event_team_id && ! $registration->conflicting_user_id && ($canCheckIn || ($betweenQuestions && $registration->checked_in_at)))
+                                        <form method="POST" action="{{ route('events.teams.captain', [$event, $registration->event_team_id]) }}" class="mt-2">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="registration_id" value="{{ $registration->id }}">
+                                            <button class="btn btn-sm btn-outline-primary">Make captain<span class="visually-hidden"> {{ $registration->participant_name }} of {{ $registration->team_name }}</span></button>
+                                        </form>
+                                    @endif
                                     @if ($canCheckIn && $registration->conflicting_user_id === null)
                                         @php($createTeamErrors = $errors->getBag('createTeamFor-'.$registration->id))
                                         <details class="mt-2" @if ($createTeamErrors->any()) open @endif>
@@ -131,7 +144,7 @@
                             <td>
                                 <span class="badge {{ $registration->checked_in_at ? 'text-bg-success' : 'text-bg-light' }}">{{ $registration->checked_in_at ? 'Checked in' : 'Not checked in' }}</span>
                                 @if ($registration->checked_in_at)<span class="d-block small text-secondary mt-1">{{ \App\Support\ViewerTime::format($registration->checked_in_at, $viewerTimezone) }}</span>@endif
-                                @if ($canCheckIn && $registration->conflicting_user_id === null && (! $teamEvent || $registration->event_team_id !== null))
+                                @if (($canCheckIn || ($betweenQuestions && ! $registration->checked_in_at)) && $registration->conflicting_user_id === null && (! $teamEvent || $registration->event_team_id !== null))
                                     <form method="POST" action="{{ route('events.registrations.check-in', [$event, $registration->id]) }}" class="mt-2">
                                         @csrf
                                         @method('PATCH')

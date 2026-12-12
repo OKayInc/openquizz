@@ -6,6 +6,7 @@ use App\Domain\Events\EventState;
 use App\Domain\Events\ManageHosts;
 use App\Domain\Identity\InvitationRecipients;
 use App\Domain\Participants\ContestantEligibility;
+use App\Domain\Participants\ParticipantCheckIn;
 use App\Models\EventDeregistration;
 use App\Models\HostInvitation;
 use App\Models\TriviaEvent;
@@ -66,7 +67,7 @@ class EventHostController extends Controller
             ->paginate(20, [
                 'event_registrations.id', 'event_registrations.created_at',
                 'event_registrations.event_team_id', 'event_registrations.checked_in_at',
-                'event_teams.name as team_name',
+                'event_teams.name as team_name', 'event_teams.captain_user_id', 'event_registrations.user_id',
                 'users.name as participant_name', 'ineligible_users.id as conflicting_user_id',
             ], 'participants_page')
             ->fragment('participants');
@@ -83,6 +84,7 @@ class EventHostController extends Controller
             'refundAsOf' => now()->toImmutable(),
             'registrations' => $registrations,
             'teams' => $event->teams()->withCount('registrations')->orderBy('name')->orderBy('id')->get(),
+            'betweenQuestions' => ParticipantCheckIn::betweenQuestions($event),
             'checkInCount' => $event->registrations()->whereNotNull('checked_in_at')->count(),
             'paidDeregistrations' => $paidDeregistrations,
         ])->header('Cache-Control', 'private, no-store');

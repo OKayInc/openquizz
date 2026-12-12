@@ -59,7 +59,8 @@ Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::clas
         ->middleware(['signed', 'throttle:8,1'])->whereUuid('invitation')->name('participant-invitations.accept');
     Route::get('/events/{event}/game', [LiveGameController::class, 'show'])->whereUuid('event')->name('game.show');
     Route::get('/events/{event}/game/state', [LiveGameController::class, 'state'])->whereUuid('event')->middleware('throttle:120,1')->name('game.state');
-    Route::post('/events/{event}/game/command', [LiveGameController::class, 'command'])->whereUuid('event')->middleware('throttle:30,1')->name('game.command');
+    Route::post('/events/{event}/game/play', [LiveGameController::class, 'play'])->whereUuid('event')->middleware('throttle:180,1')->name('game.play');
+    Route::post('/events/{event}/game/command', [LiveGameController::class, 'command'])->whereUuid('event')->middleware('throttle:180,1')->name('game.command');
     Route::get('/events/{event}/game/round/{round}/{kind}/{asset}', [LiveGameController::class, 'media'])->whereUuid(['event', 'round', 'asset'])->middleware('throttle:120,1')->name('game.media');
     Route::get('/dashboard', [EventHostController::class, 'dashboard'])->name('dashboard');
     Route::post('/events', [EventHostController::class, 'store'])->middleware('throttle:20,1')->name('events.store');
@@ -83,6 +84,7 @@ Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::clas
         Route::post('/registrations/{registration}/team', [EventTeamController::class, 'createAndAssign'])
             ->whereUuid('registration')->middleware('throttle:20,1')->name('registrations.team.create');
         Route::post('/teams', [EventTeamController::class, 'store'])->middleware('throttle:20,1')->name('teams.store');
+        Route::patch('/teams/{team}/captain', [EventTeamController::class, 'captain'])->whereUuid('team')->name('teams.captain');
         Route::patch('/teams/{team}', [EventTeamController::class, 'update'])->whereUuid('team')->name('teams.update');
         Route::delete('/teams/{team}', [EventTeamController::class, 'destroy'])->whereUuid('team')->name('teams.destroy');
         Route::patch('/teams/{team}/link', [EventTeamController::class, 'rotate'])->whereUuid('team')->name('teams.rotate');

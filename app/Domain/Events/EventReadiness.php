@@ -4,6 +4,7 @@ namespace App\Domain\Events;
 
 use App\Domain\Billing\AdmissionPrice;
 use App\Domain\Billing\RefundPolicy;
+use App\Domain\Gameplay\AnswerJudge;
 use App\Domain\Gameplay\AnswerMode;
 use App\Domain\Participants\ParticipationMode;
 use App\Domain\Questions\AnswerType;
@@ -11,7 +12,6 @@ use App\Domain\Questions\QuestionMedia;
 use App\Models\TriviaEvent;
 use App\Models\TriviaQuestion;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Validator;
 use Throwable;
 
 final class EventReadiness
@@ -32,6 +32,9 @@ final class EventReadiness
         }
         if (EventVisibility::tryFrom((string) $event->getRawOriginal('visibility')) === null
             || AnswerMode::tryFrom((string) $event->getRawOriginal('answer_mode')) === null
+            || ! in_array($event->scoring_mode, ['all', 'first'], true)
+            || ! in_array($event->team_answer_mode, ['any', 'captain'], true)
+            || ! $this->validTime($event->speaking_seconds)
             || ParticipationMode::tryFrom((string) $event->getRawOriginal('participation_mode')) === null) {
             $issues[] = 'Event visibility or gameplay mode is invalid. Save event settings again.';
         }
@@ -59,14 +62,20 @@ final class EventReadiness
         }
 
         $count = 0;
+        $regular = 0;
         foreach ($event->questions()->with(['options', 'images', 'category'])->orderBy('position')->lazy(100) as $question) {
             $count++;
+            if (! $question->is_tiebreaker) {
+                $regular++;
+            }
             foreach ($this->questionIssues($event, $question, $verifyHashes) as $issue) {
                 $issues[] = 'Question '.$count.': '.$issue;
             }
         }
         if ($count === 0) {
             $issues[] = 'Add at least one question before publishing.';
+        } elseif ($regular === 0) {
+            $issues[] = 'Add at least one regular question before publishing.';
         }
 
         return ['question_count' => $count, 'issues' => $issues];
@@ -82,10 +91,9 @@ final class EventReadiness
             $issues[] = 'The category does not belong to this event.';
         }
 
-        $reward = $question->correct_points;
-        $penalty = $question->incorrect_penalty;
-        if (($reward !== null || $penalty !== null) && ! $this->validScore($reward, $penalty)) {
-            $issues[] = 'Scoring overrides must include a positive reward and a greater penalty.';
+        if (($question->answer_mode !== null && AnswerMode::tryFrom($question->answer_mode) === null)
+            || ! in_array($question->buzzer_delivery, ['phone', 'verbal'], true)) {
+            $issues[] = 'Choose a valid answer mode and buzzer delivery method.';
         }
         if ($question->time_limit_seconds !== null && ! $this->validTime($question->time_limit_seconds)) {
             $issues[] = 'Time limit must be between 1 and 3600 seconds.';
@@ -105,6 +113,13 @@ final class EventReadiness
             $issues[] = 'The answer format is invalid.';
 
             return $issues;
+        }
+
+        $alternatives = $question->alternative_answers ?? [];
+        if (! is_array($alternatives) || ! array_is_list($alternatives) || count($alternatives) > 100
+            || ($alternatives !== [] && $type !== AnswerType::Text)
+            || array_filter($alternatives, fn ($answer): bool => ! is_string($answer) || ! AnswerJudge::valid('text', $answer, []))) {
+            $issues[] = 'Check the alternative answers for this question.';
         }
 
         if ($type === AnswerType::MultipleChoice) {
@@ -134,13 +149,7 @@ final class EventReadiness
                 $seen[$key] = true;
             }
         } else {
-            $rules = ['required', 'string', 'max:2000'];
-            if ($type === AnswerType::Number) {
-                $rules = [...$rules, 'max:100', 'regex:/\A[+-]?[0-9]+(?:\.[0-9]+)?\z/'];
-            } elseif ($type === AnswerType::Date) {
-                $rules[] = 'date_format:Y-m-d';
-            }
-            if (Validator::make(['answer' => trim($question->exact_answer ?? '')], ['answer' => $rules])->fails()) {
+            if (! AnswerJudge::valid($type->value, $question->exact_answer ?? '', [])) {
                 $issues[] = 'The exact answer is missing or invalid for its format.';
             }
             if ($question->options->isNotEmpty()) {

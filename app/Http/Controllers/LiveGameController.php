@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Gameplay\LiveGame;
+use App\Domain\Gameplay\PlayRules;
+use App\Domain\Gameplay\PlayService;
 use App\Domain\Participants\ParticipantLobby;
 use App\Domain\Questions\QuestionMedia;
 use App\Models\TriviaEvent;
@@ -19,30 +21,50 @@ class LiveGameController extends Controller
 {
     public function show(Request $request, TriviaEvent $event, LiveGame $game): Response
     {
-        $isHost = $request->user()->can('manage', $event);
+        $isHost = PlayRules::isHost($request->user(), $event);
         abort_unless($isHost || ParticipantLobby::canView($request->user(), $event), 403);
-        $snapshot = $game->snapshot($event, $isHost);
+        $display = $isHost && $request->boolean('display');
+        $snapshot = DB::transaction(fn (): array => $game->snapshot($event->fresh(), $isHost && ! $display, $isHost ? null : $request->user()));
 
         return response()->view('gameplay.show', [
             'event' => $event,
             'isHost' => $isHost,
             'snapshot' => $snapshot,
-            'stateUrl' => route('game.state', $event),
-            'commandUrl' => $isHost ? route('game.command', $event) : null,
+            'stateUrl' => route('game.state', $display ? [$event, 'display' => 1] : $event),
+            'playUrl' => $display ? null : route('game.play', $event),
+            'commandUrl' => $isHost && ! $display ? route('game.command', $event) : null,
             'realtime' => [...config('trivia.reverb_public'),
+                'personal' => $isHost ? null : 'users.'.$request->user()->id,
                 'channel' => 'events.'.$event->id.'.'.($isHost ? 'hosts' : 'participants')],
         ])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
     }
 
     public function state(Request $request, TriviaEvent $event, LiveGame $game): JsonResponse
     {
-        $isHost = $request->user()->can('manage', $event);
+        $isHost = PlayRules::isHost($request->user(), $event);
         abort_unless($isHost || ParticipantLobby::canView($request->user(), $event), 403);
         // A fresh read with no exclusive event lock; safe during concurrent host writes.
-        $data = DB::transaction(fn (): array => $game->snapshot(TriviaEvent::findOrFail($event->id), $isHost));
+        $data = DB::transaction(fn (): array => $game->snapshot(TriviaEvent::findOrFail($event->id), $isHost && ! $request->boolean('display'), $isHost ? null : $request->user()));
 
         return response()->json($data)->header('Cache-Control', 'private, no-store')
             ->header('Referrer-Policy', 'no-referrer');
+    }
+
+    public function play(Request $request, TriviaEvent $event, PlayService $service): JsonResponse
+    {
+        $input = $request->validate([
+            'action' => ['required', Rule::in(['buzz', 'submit', 'suggest', 'grant', 'spoken', 'judge', 'correct', 'reserve'])],
+            'request_id' => ['required', 'uuid'],
+            'round_id' => ['required_unless:action,reserve', 'uuid'],
+            'attempt_id' => ['required_if:action,grant,spoken,judge,correct', 'uuid'],
+            'answer' => ['required_if:action,submit,suggest,reserve', 'string', 'max:2000'],
+            'prompt' => ['required_if:action,reserve', 'string', 'max:2000'],
+            'correct' => ['required_if:action,correct', 'boolean'],
+            'reason' => ['required_if:action,correct', 'string', 'max:500'],
+        ]);
+        $service->act($request->user(), $event, $input);
+
+        return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
     }
 
     public function command(Request $request, TriviaEvent $event, LiveGame $game): RedirectResponse|JsonResponse

@@ -58,7 +58,12 @@
                     </p>
                     <p class="small text-secondary mb-1">{{ str_replace('_', ' ', ucfirst($question->answer_type->value)) }} · {{ $question->category?->name ?? 'Uncategorized' }} · {{ $question->images_count }} question image(s)</p>
                     <p class="small mb-0">
-                        +{{ $question->correct_points ?? $event->correct_points }} / −{{ $question->incorrect_penalty ?? $event->incorrect_penalty }} points ·
+                        @if ($question->is_tiebreaker)
+                            <span class="badge text-bg-warning">Tie-breaker</span>
+                        @else
+                            +{{ $event->correct_points }} / −{{ $event->incorrect_penalty }} points ·
+                        @endif
+                        {{ ($question->answer_mode ?? $event->answer_mode->value) === 'direct' ? 'Direct answer' : 'Buzzer ('.$question->buzzer_delivery.')' }} ·
                         {{ $question->time_limit_seconds ?? $event->question_time_limit_seconds }} seconds
                     </p>
                 </div>
