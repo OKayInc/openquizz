@@ -1,0 +1,129 @@
+/* Keep the room and projection isolated from the account screens. */
+body:has(#live-game) .page-shell > header,
+body:has(#live-game) .page-shell > footer { display: none !important; }
+body:has(#live-game) #main { padding-block: clamp(.8rem, 3vw, 2rem) !important; }
+#live-game {
+    --ink: #192d2c;
+    --accent: #b5e6a0;
+    --line: #d8e2cf;
+    --paper: white;
+    --muted: #4b6660;
+    --panel: #ebf2e7;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+}
+#live-game [hidden] { display: none !important; }
+#live-game :is(.btn, select, input):focus-visible {
+    outline: 3px solid #4568c4;
+    outline-offset: 3px;
+}
+#live-game .game-top, #live-game .game-bar, #live-game .game-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .7rem;
+}
+#live-game .game-top, #live-game .game-bar { justify-content: space-between; }
+#live-game .game-top { padding-bottom: 1rem; }
+#live-game .game-top h1 {
+    margin: 0;
+    font-size: clamp(1.35rem, 3vw, 2rem);
+    letter-spacing: -.035em;
+}
+#live-game .game-bar {
+    border-radius: 1rem;
+    background: #192d2c;
+    padding: .9rem 1.2rem;
+    color: white;
+    font-weight: 600;
+}
+#live-game [data-turn] { border-left: .35rem solid #417454; }
+#live-game .game-bar .eyebrow { color: #b5e6a0; }
+#live-game .game-card {
+    margin-top: .85rem;
+    padding: clamp(1rem, 2.4vw, 1.6rem);
+    border-radius: 1rem;
+    border: 1px solid var(--line);
+    background: var(--paper);
+}
+#live-game .game-muted { color: var(--muted); }
+#live-game .game-clock {
+    min-width: 3ch;
+    text-align: end;
+    font-size: 1.75rem;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+#live-game .game-clock.urgent { color: #ffce96; }
+#live-game [data-question-prompt] {
+    margin: 0;
+    white-space: pre-wrap;
+    font-size: clamp(1.3rem, 3vw, 2rem);
+    line-height: 1.25;
+}
+#live-game .game-grid:not(:empty) {
+    display: grid;
+    gap: .7rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 1rem;
+}
+#live-game img {
+    display: block;
+    max-width: 100%;
+    max-height: min(25vh, 16rem);
+    object-fit: contain;
+    margin-inline: auto;
+    border-radius: .5rem;
+}
+#live-game .game-grid > img:only-child { grid-column: 1 / -1; }
+#live-game .game-choice {
+    padding: .85rem;
+    border: 2px solid var(--line);
+    border-radius: .8rem;
+    font-size: clamp(1rem, 1.6vw, 1.3rem);
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+}
+#live-game .game-choice:has(:enabled) { cursor: pointer; }
+#live-game .game-choice:has(:checked),
+#live-game .game-choice.correct {
+    border-color: #417454;
+    background: #ddf5d4;
+    color: #17372d;
+}
+#live-game .game-choice input { flex-shrink: 0; accent-color: #245036; width: 1.15rem; height: 1.15rem; }
+#live-game .game-choice img { max-height: min(18vh, 10rem); }
+#live-game .game-note {
+    padding: .8rem 1rem;
+    border-radius: .8rem;
+    background: var(--panel);
+    margin-top: .75rem;
+}
+#live-game .game-table { min-width: 25rem; }
+#live-game .game-table :is(td, th) { padding: .65rem; vertical-align: middle; background: transparent; }
+#live-game .game-table tbody tr:first-child { background: var(--panel); }
+#live-game .btn { min-height: 2.75rem; }
+#live-game .game-buzz { padding: 1rem; font-size: 1.5rem; width: 100%; }
+#live-game .game-entry { border-bottom: 1px solid var(--line); padding: .65rem 0; }
+#live-game .game-entry:last-child { border-bottom: 0; padding-bottom: 0; }
+#live-game details summary { font-weight: 650; }
+#live-game [data-error] { position: sticky; top: .5rem; z-index: 10; }
+@media (max-width: 575px) {
+    #live-game .game-grid:not(:empty) { grid-template-columns: minmax(0, 1fr); }
+    #live-game .game-grid:has(img):not(:empty) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #live-game .game-choice:has(img) { flex-wrap: wrap; }
+    #live-game .game-actions>.btn { flex-grow: 1; }
+}
+body:has(#live-game[data-display]) { background: #102321; }
+body:has(#live-game[data-display]) .page-shell { max-width: 96vw; }
+#live-game[data-display] {
+    --ink: #f5f5f0;
+    --line: #36544f;
+    --paper: #192d2c;
+    --panel: #2b483d;
+    --muted: #bfd4c7;
+    font-size: clamp(1rem, 2vw, 2rem);
+}
+#live-game[data-display] :is([data-question-prompt], .game-clock) { font-size: clamp(1.75rem, 4.2vw, 4.6rem); }
+#live-game[data-display] .game-choice { font-size: clamp(1.1rem, 2.5vw, 3.2rem); }

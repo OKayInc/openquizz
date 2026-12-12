@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['question_category_id', 'prompt', 'answer_type', 'exact_answer', 'correct_points', 'incorrect_penalty', 'time_limit_seconds'])]
-#[Hidden(['exact_answer'])]
+#[Fillable(['question_category_id', 'prompt', 'answer_type', 'exact_answer', 'answer_mode', 'buzzer_delivery', 'alternative_answers', 'is_tiebreaker', 'time_limit_seconds'])]
+#[Hidden(['exact_answer', 'alternative_answers'])]
 class TriviaQuestion extends Model
 {
     use HasUuidPrimaryKey;
@@ -22,8 +22,8 @@ class TriviaQuestion extends Model
         return [
             'answer_type' => AnswerType::class,
             'position' => 'integer',
-            'correct_points' => 'integer',
-            'incorrect_penalty' => 'integer',
+            'alternative_answers' => 'array',
+            'is_tiebreaker' => 'boolean',
             'time_limit_seconds' => 'integer',
         ];
     }
@@ -50,9 +50,7 @@ class TriviaQuestion extends Model
 
     public function scoreRules(): ScoreRules
     {
-        return $this->correct_points === null
-            ? $this->event->scoreRules()
-            : new ScoreRules($this->correct_points, $this->incorrect_penalty);
+        return $this->event->scoreRules();
     }
 
     public function timeLimitSeconds(): int

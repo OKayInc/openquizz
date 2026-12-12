@@ -73,6 +73,18 @@ class DoctorCommand extends Command
                 throw new RuntimeException('Missing deregistration and refund policy migration.');
             }
         });
+        $check('M5 gameplay schema', function (): void {
+            if (! Schema::hasColumns('trivia_events', ['scoring_mode', 'team_answer_mode', 'allow_ties', 'speaking_seconds'])
+                || ! Schema::hasColumns('trivia_questions', ['answer_mode', 'buzzer_delivery', 'alternative_answers', 'is_tiebreaker'])
+                || ! Schema::hasColumn('event_teams', 'captain_user_id')) {
+                throw new RuntimeException('Missing gameplay settings migration.');
+            }
+            foreach (['live_rounds', 'play_attempts', 'play_suggestions', 'play_commands', 'score_entries'] as $table) {
+                if (! Schema::hasTable($table)) {
+                    throw new RuntimeException('Missing live gameplay migration.');
+                }
+            }
+        });
         $check('Private question media read/write/delete', function (): void {
             if (config('filesystems.disks.'.QuestionMedia::DISK.'.driver') !== 'local'
                 || config('filesystems.disks.'.QuestionMedia::DISK.'.serve')

@@ -18,6 +18,9 @@
         @forelse ($teams as $team)
             <div class="border-top py-3">
                 <h3 class="h5">{{ $team->name }} <span class="badge text-bg-light">{{ $team->registrations_count }} {{ $team->registrations_count === 1 ? 'member' : 'members' }}</span></h3>
+                @if ($team->registrations_count && ! $team->captain_user_id && $event->team_answer_mode === 'captain')
+                    <p class="small text-secondary">No captain assigned. <a href="#participants">Choose a captain in the roster</a> before this team plays.</p>
+                @endif
                 @if ($canManageTeams)
                     <details class="mt-2">
                         <summary>Share team link</summary>

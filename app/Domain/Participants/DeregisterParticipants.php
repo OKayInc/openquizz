@@ -125,6 +125,7 @@ final class DeregisterParticipants
         $removal->refund_status = RefundPolicy::removalStatus($event, $at);
         $removal->created_at = $at;
         $removal->save();
+        ManageTeams::clearCaptain($event, $entry);
         $entry->delete();
         AuditLog::record($kind === 'self' ? 'participant.withdrew' : 'participant.removed', $actor, $event, $participant);
     }

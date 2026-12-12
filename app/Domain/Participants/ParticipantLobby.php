@@ -57,8 +57,8 @@ final class ParticipantLobby
                 'join_url' => $team->joinUrl(),
                 'members' => $team->registrations()->where('trivia_event_id', $event->id)
                     ->join('users', 'users.id', '=', 'event_registrations.user_id')
-                    ->orderBy('users.name')->orderBy('users.id')->get(['users.name'])
-                    ->map(fn ($member): array => ['name' => $member->name])->all(),
+                    ->orderBy('users.name')->orderBy('users.id')->get(['users.name', 'users.id as member_id'])
+                    ->map(fn ($member): array => ['name' => $member->name, 'captain' => $team->captain_user_id === $member->member_id])->all(),
                 'rotate_url' => route('participants.teams.rotate', [$event, $team]),
             ],
             'can' => [

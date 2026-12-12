@@ -52,6 +52,10 @@ final class ConfigureEvent
             }
             $event->participation_mode = $settings['participation_mode'];
             $event->answer_mode = $settings['answer_mode'];
+            $event->scoring_mode = $settings['scoring_mode'] ?? $event->scoring_mode;
+            $event->team_answer_mode = $settings['team_answer_mode'] ?? $event->team_answer_mode;
+            $event->allow_ties = $settings['allow_ties'] ?? $event->allow_ties;
+            $event->speaking_seconds = $settings['speaking_seconds'] ?? $event->speaking_seconds;
             $event->correct_points = $score->correctPoints;
             $event->incorrect_penalty = $score->incorrectPenalty;
             $event->question_time_limit_seconds = (int) $settings['question_time_limit_seconds'];

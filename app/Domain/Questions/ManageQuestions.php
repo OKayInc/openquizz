@@ -3,6 +3,8 @@
 namespace App\Domain\Questions;
 
 use App\Domain\Events\EventState;
+use App\Domain\Gameplay\AnswerJudge;
+use App\Domain\Gameplay\AnswerMode;
 use App\Domain\Identity\AuditLog;
 use App\Models\QuestionCategory;
 use App\Models\TriviaEvent;
@@ -92,8 +94,10 @@ final class ManageQuestions
                     'question_category_id' => $data['question_category_id'] ?? null,
                     'answer_type' => $data['answer_type'],
                     'exact_answer' => $multipleChoice ? null : $data['exact_answer'],
-                    'correct_points' => $data['correct_points'] ?? null,
-                    'incorrect_penalty' => $data['incorrect_penalty'] ?? null,
+                    'answer_mode' => $data['answer_mode'] ?? null,
+                    'buzzer_delivery' => $data['buzzer_delivery'] ?? 'verbal',
+                    'alternative_answers' => $data['alternative_answers'] ?? null,
+                    'is_tiebreaker' => $data['is_tiebreaker'] ?? false,
                     'time_limit_seconds' => $data['time_limit_seconds'] ?? null,
                 ]);
                 if (! $question->exists) {
@@ -145,6 +149,13 @@ final class ManageQuestions
 
     private function validate(TriviaEvent $event, array $input): array
     {
+        if (is_string($input['alternative_answers'] ?? null)) {
+            $input['alternative_answers'] = array_values(array_filter(
+                array_map('trim', preg_split('/\R/u', $input['alternative_answers']) ?: []),
+                fn (string $line): bool => $line !== '',
+            ));
+        }
+
         $data = Validator::make($input, [
             'prompt' => ['required', 'string', 'max:10000'],
             'question_category_id' => [
@@ -154,8 +165,6 @@ final class ManageQuestions
             'answer_type' => ['required', Rule::enum(AnswerType::class)],
             'exact_answer' => [
                 'exclude_if:answer_type,multiple_choice', 'required', 'string', 'max:2000',
-                Rule::when(($input['answer_type'] ?? null) === 'number', ['max:100', 'regex:/\A[+-]?[0-9]+(?:\.[0-9]+)?\z/']),
-                Rule::when(($input['answer_type'] ?? null) === 'date', ['date_format:Y-m-d']),
             ],
             'options' => ['exclude_unless:answer_type,multiple_choice', 'required', 'array', 'list', 'min:2', 'max:8'],
             'options.*' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'string', 'max:1000'],
@@ -168,16 +177,27 @@ final class ManageQuestions
             'remove_option_images.*' => ['exclude_unless:answer_type,multiple_choice', 'boolean'],
             'question_images' => ['nullable', 'array', 'list', 'max:8'],
             'question_images.*' => QuestionMedia::rules(),
-            'correct_points' => ['nullable', 'required_with:incorrect_penalty', 'integer', 'min:1', 'max:999999'],
-            'incorrect_penalty' => ['nullable', 'required_with:correct_points', 'integer', 'min:2', 'max:1000000', 'gt:correct_points'],
+            'correct_points' => ['prohibited'],
+            'incorrect_penalty' => ['prohibited'],
+            'answer_mode' => ['nullable', Rule::enum(AnswerMode::class)],
+            'buzzer_delivery' => ['sometimes', 'required', Rule::in(['phone', 'verbal'])],
+            'alternative_answers' => ['exclude_unless:answer_type,text', 'nullable', 'array', 'list', 'max:100'],
+            'alternative_answers.*' => ['exclude_unless:answer_type,text', 'required', 'string', 'max:2000'],
+            'is_tiebreaker' => ['sometimes', 'boolean'],
             'time_limit_seconds' => ['nullable', 'integer', 'min:1', 'max:3600'],
         ])->validate();
 
         if (trim($data['prompt']) === '') {
             throw ValidationException::withMessages(['prompt' => 'Enter the question text.']);
         }
-        if ($data['answer_type'] !== AnswerType::MultipleChoice->value && trim($data['exact_answer']) === '') {
-            throw ValidationException::withMessages(['exact_answer' => 'Enter the exact answer.']);
+        if ($data['answer_type'] !== AnswerType::MultipleChoice->value
+            && ! AnswerJudge::valid($data['answer_type'], $data['exact_answer'], [])) {
+            throw ValidationException::withMessages(['exact_answer' => 'Enter a valid answer for this format.']);
+        }
+        foreach ($data['alternative_answers'] ?? [] as $alternative) {
+            if (! AnswerJudge::valid('text', $alternative, [])) {
+                throw ValidationException::withMessages(['alternative_answers' => 'Each alternative needs a letter or digit.']);
+            }
         }
 
         return $data;

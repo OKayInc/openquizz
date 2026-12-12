@@ -77,20 +77,45 @@ class EventQuestionTest extends TestCase
             $this->assertSame(30, $question->timeLimitSeconds());
         }
         $this->post($url, $this->question([
-            'correct_points' => '15',
-            'incorrect_penalty' => '35',
+            'answer_mode' => 'direct',
             'time_limit_seconds' => '60',
         ]))->assertRedirect();
         $question = $event->questions()->orderByDesc('position')->firstOrFail();
         $this->assertSame(4, $question->position);
-        $this->assertSame(15, $question->scoreRules()->correctPoints);
-        $this->assertSame(35, $question->scoreRules()->incorrectPenalty);
+        $this->assertSame('direct', $question->answer_mode);
+        $this->assertSame(10, $question->scoreRules()->correctPoints);
+        $this->assertSame(20, $question->scoreRules()->incorrectPenalty);
         $this->assertSame(60, $question->timeLimitSeconds());
         $this->patch(route('events.questions.update', [$event, $question]), $this->question())->assertRedirect();
         $question = $question->fresh();
         $this->assertNull($question->correct_points);
         $this->assertSame(10, $question->scoreRules()->correctPoints);
         $this->assertSame(30, $question->timeLimitSeconds());
+    }
+
+    public function test_text_alternatives_reserve_status_and_publication_rules(): void
+    {
+        $this->withoutVite();
+        $event = TriviaEvent::factory()->create()->fresh();
+        $this->actingAs($event->creator);
+        $url = route('events.questions.store', $event);
+        $input = ['prompt' => 'Country?', 'answer_type' => 'text', 'exact_answer' => 'United States', 'is_tiebreaker' => 1];
+        $this->postJson($url, $input + ['alternative_answers' => ['---']])->assertJsonValidationErrors('alternative_answers');
+        $this->postJson($url, $input + ['answer_mode' => 'wrong', 'buzzer_delivery' => 'error'])
+            ->assertJsonValidationErrors(['answer_mode', 'buzzer_delivery']);
+        $this->post($url, $input + ['alternative_answers' => "USA\r\n\n United States of America \n0"])->assertSessionHasNoErrors();
+        $question = $event->questions()->sole();
+        $this->assertSame(['USA', 'United States of America', '0'], $question->alternative_answers);
+        $this->assertArrayNotHasKey('alternative_answers', $question->toArray());
+        $this->assertNull($question->answer_mode);
+        $this->assertTrue($question->is_tiebreaker);
+        $this->get(route('events.questions.edit', [$event, $question]))->assertOk()->assertSee('USA');
+        $this->get(route('events.publication.review', $event))->assertSee('Add at least one regular question');
+        $this->patch(route('events.questions.update', [$event, $question]), [
+            'prompt' => 'Half?', 'answer_type' => 'number', 'exact_answer' => '0,5', 'alternative_answers' => 'Ignore me',
+        ])->assertSessionHasNoErrors();
+        $this->assertNull($question->fresh()->alternative_answers);
+        $this->get(route('events.publication.review', $event))->assertSee('All configuration checks passed.');
     }
 
     public function test_invalid_answers_and_overrides_do_not_write(): void
@@ -103,7 +128,8 @@ class EventQuestionTest extends TestCase
         $this->post($url, $this->question(['correct_option' => '2']))->assertSessionHasErrors('correct_option');
         $this->post($url, $this->question(['correct_option' => null]))->assertSessionHasErrors('correct_option');
         $this->post($url, $this->question(['correct_points' => 10, 'incorrect_penalty' => 10]))->assertSessionHasErrors('incorrect_penalty');
-        $this->post($url, $this->question(['correct_points' => 10]))->assertSessionHasErrors('incorrect_penalty');
+        $this->post($url, $this->question(['correct_points' => 10]))->assertSessionHasErrors('correct_points');
+        $this->post($url, $this->question(['correct_points' => 15, 'incorrect_penalty' => 35]))->assertSessionHasErrors(['correct_points', 'incorrect_penalty']);
         $this->post($url, $this->question(['time_limit_seconds' => 0]))->assertSessionHasErrors('time_limit_seconds');
         $this->post($url, ['prompt' => 'Number?', 'answer_type' => 'number', 'exact_answer' => '12 kg'])->assertSessionHasErrors('exact_answer');
         $this->post($url, ['prompt' => 'Date?', 'answer_type' => 'date', 'exact_answer' => '2027-02-29'])->assertSessionHasErrors('exact_answer');

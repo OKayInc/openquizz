@@ -65,8 +65,10 @@ final class ReuseQuestions
                         'prompt' => $question->prompt,
                         'answer_type' => $question->answer_type,
                         'exact_answer' => $question->exact_answer,
-                        'correct_points' => $question->correct_points,
-                        'incorrect_penalty' => $question->incorrect_penalty,
+                        'answer_mode' => $question->answer_mode,
+                        'buzzer_delivery' => $question->buzzer_delivery,
+                        'alternative_answers' => $question->alternative_answers,
+                        'is_tiebreaker' => $question->is_tiebreaker,
                         'time_limit_seconds' => $question->time_limit_seconds,
                     ]);
                     $copy->position = ++$position;
