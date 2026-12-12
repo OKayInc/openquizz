@@ -3,13 +3,22 @@
 @section('content')
 @php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 <h1 class="h2 mb-4">Dashboard</h1>
-<p>Welcome, {{ auth()->user()->name }}.</p>
+<p class="text-break">Welcome, {{ auth()->user()->name }}.</p>
+<nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Statistics and questions">
+    <a class="btn btn-outline-primary" href="{{ route('statistics.index') }}">My statistics</a>
+    @if (\App\Domain\Questions\QuestionCatalogue::canBrowse(auth()->user()))
+        <a class="btn btn-outline-primary" href="{{ route('catalogue.index') }}">Question catalogue</a>
+    @endif
+    @can('access-system')
+        <a class="btn btn-outline-primary" href="{{ route('system.statistics') }}">Platform statistics</a>
+    @endcan
+</nav>
 <section id="my-registrations" class="module-card mb-4">
     <h2>My registrations</h2>
     <div class="list-group list-group-flush">
         @forelse ($registeredEvents as $event)
             <div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-3">
-                <div>{{ $event->name }} <span class="badge text-bg-light">{{ ucfirst($event->state->value) }}</span></div>
+                <div class="text-break">{{ $event->name }} <span class="badge text-bg-light">{{ ucfirst($event->state->value) }}</span></div>
                 <div class="d-flex flex-wrap gap-2">
                     <a class="btn btn-primary btn-sm" href="{{ route('participants.lobby', $event) }}">Open lobby</a>
                     @if ($event->state === \App\Domain\Events\EventState::Scheduled)<a class="btn btn-outline-secondary btn-sm" href="{{ route('participants.form', $event) }}">Manage registration</a>@endif
@@ -61,7 +70,7 @@
     <div class="list-group list-group-flush">
         @forelse ($events as $event)
             <a class="list-group-item list-group-item-action d-flex justify-content-between" href="{{ route('events.show', $event) }}">
-                <span>{{ $event->name }}</span><span class="text-secondary">{{ ucfirst($event->state->value) }}</span>
+                <span class="text-break">{{ $event->name }}</span><span class="text-secondary">{{ ucfirst($event->state->value) }}</span>
             </a>
         @empty
             <p class="text-secondary">You do not manage any events yet.</p>

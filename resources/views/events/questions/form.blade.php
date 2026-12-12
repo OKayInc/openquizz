@@ -4,6 +4,9 @@
 <a href="{{ route('events.questions.index', $event) }}">Back to question bank</a>
 <h1 class="h2 my-4">{{ $question ? 'Edit question' : 'Add question' }}</h1>
 <p class="text-secondary">{{ $event->name }} · Host-only editor</p>
+@if ($question?->catalogue_version_id)
+    <p class="alert alert-info">This copy contributes to catalogue statistics. Changing its prompt, answers or images makes it an independent question. You can change the category, timer and delivery settings while keeping the link.</p>
+@endif
 @php
     $type = old('answer_type', $question?->answer_type->value ?? 'multiple_choice');
     $options = $question?->options->values() ?? collect();

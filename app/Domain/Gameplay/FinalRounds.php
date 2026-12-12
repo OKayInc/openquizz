@@ -8,17 +8,20 @@ use App\Models\LiveRound;
 use App\Models\TriviaEvent;
 use App\Models\TriviaQuestion;
 use App\Models\User;
-use Carbon\CarbonImmutable;
 
 final class FinalRounds
 {
     public function __construct(private readonly Scoreboard $board) {}
 
-    public function freeze(TriviaEvent $event, TriviaQuestion $question, int $position): LiveRound
+    public function freeze(TriviaEvent $event, TriviaQuestion $question, int $position, ?string $difficulty = null): LiveRound
     {
         $round = new LiveRound;
         $round->trivia_event_id = $event->id;
         $round->trivia_question_id = $question->id;
+        // Analytics metadata is private. The question snapshot goes to every player.
+        $round->catalogue_version_id = $question->catalogue_version_id;
+        $round->category_name = $question->category?->name;
+        $round->difficulty = $difficulty;
         $round->position = $position;
         $round->state = QuestionState::Pending;
         $round->duration_seconds = $question->timeLimitSeconds();
@@ -76,7 +79,7 @@ final class FinalRounds
         $next = $event->liveRounds()->where('is_tiebreaker', true)->where('state', 'pending')->orderBy('position')->first();
         if ($next) {
             $next->eligible_ids = $leaders;
-            RoundClock::open($event, $next, CarbonImmutable::now());
+            RoundClock::open($event, $next, $this->board);
         }
     }
 

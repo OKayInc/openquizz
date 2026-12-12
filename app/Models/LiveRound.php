@@ -40,6 +40,8 @@ class LiveRound extends Model
             'remaining_seconds' => 'integer',
             'opened_at' => 'immutable_datetime',
             'deadline_at' => 'immutable_datetime',
+            'answer_deadline_at' => 'immutable_datetime',
+            'contestant_count' => 'integer',
             'closed_at' => 'immutable_datetime',
             'revealed_at' => 'immutable_datetime',
         ];

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CategoryStatisticsController;
 use App\Http\Controllers\EventCheckInController;
 use App\Http\Controllers\EventHostController;
 use App\Http\Controllers\EventParticipantController;
@@ -16,6 +17,7 @@ use App\Http\Controllers\ParticipantEntryController;
 use App\Http\Controllers\ParticipantInvitationController;
 use App\Http\Controllers\ParticipantLobbyController;
 use App\Http\Controllers\ParticipantRegistrationController;
+use App\Http\Controllers\ParticipantStatisticsController;
 use App\Http\Controllers\ParticipantTeamController;
 use App\Http\Controllers\SystemUserController;
 use App\Http\Middleware\EnsureLocalDiagnostics;
@@ -62,6 +64,11 @@ Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::clas
     Route::post('/events/{event}/game/play', [LiveGameController::class, 'play'])->whereUuid('event')->middleware('throttle:180,1')->name('game.play');
     Route::post('/events/{event}/game/command', [LiveGameController::class, 'command'])->whereUuid('event')->middleware('throttle:180,1')->name('game.command');
     Route::get('/events/{event}/game/round/{round}/{kind}/{asset}', [LiveGameController::class, 'media'])->whereUuid(['event', 'round', 'asset'])->middleware('throttle:120,1')->name('game.media');
+    require __DIR__.'/catalogue.php';
+
+    Route::get('/statistics', [ParticipantStatisticsController::class, 'index'])->name('statistics.index');
+    Route::get('/events/{event}/statistics', [CategoryStatisticsController::class, 'event'])
+        ->whereUuid('event')->name('events.statistics');
     Route::get('/dashboard', [EventHostController::class, 'dashboard'])->name('dashboard');
     Route::post('/events', [EventHostController::class, 'store'])->middleware('throttle:20,1')->name('events.store');
     Route::get('/events/{event}', [EventHostController::class, 'show'])->name('events.show')->whereUuid('event');
@@ -113,6 +120,7 @@ Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::clas
     });
 
     Route::middleware('can:access-system')->group(function (): void {
+        Route::get('/system/statistics', [CategoryStatisticsController::class, 'system'])->name('system.statistics');
         Route::get('/system/users', [SystemUserController::class, 'index'])->name('system.users');
         Route::patch('/system/users/{user}', [SystemUserController::class, 'update'])->name('system.users.update')->whereUuid('user');
     });

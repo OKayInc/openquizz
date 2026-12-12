@@ -7,6 +7,8 @@ use App\Domain\Identity\AuditLog;
 use App\Domain\Participants\ContestantEligibility;
 use App\Domain\Participants\LobbyUpdates;
 use App\Domain\Participants\ParticipationMode;
+use App\Domain\Scoring\CatalogueStatistics;
+use App\Domain\Scoring\EventStandings;
 use App\Domain\Scoring\Scoreboard;
 use App\Events\GameStateChanged;
 use App\Models\LiveRound;
@@ -43,10 +45,11 @@ final class LiveGame
                     abort_if($event->payment_required, 422, 'Paid gameplay requires M7 admission verification.');
                     abort_if($event->liveRounds()->exists(), 422, 'Game is already initialized.');
                     $this->checkCaptains($event);
-                    $questions = $event->questions()->with(['images', 'options'])->orderBy('position')->get();
+                    $questions = $event->questions()->with(['images', 'options', 'category'])->orderBy('position')->get();
                     abort_unless($questions->contains(fn ($q) => ! $q->is_tiebreaker), 422, 'An event needs a regular question.');
+                    $ratings = (new CatalogueStatistics)->forList($questions->pluck('catalogue_version_id')->filter()->unique());
                     foreach ($questions->sortBy('is_tiebreaker')->values() as $index => $question) {
-                        $this->finals->freeze($event, $question, $index + 1);
+                        $this->finals->freeze($event, $question, $index + 1, $ratings[$question->catalogue_version_id]['difficulty'] ?? null);
                     }
                     $event->state = EventState::Live;
                     $event->check_in_open = false;
@@ -72,7 +75,7 @@ final class LiveGame
                     $round = $event->liveRounds()->where('state', 'pending')->where('is_tiebreaker', false)
                         ->when($roundId, fn ($q) => $q->whereKey($roundId))->orderBy('position')->first();
                     abort_unless($round, 422, 'No regular questions remain.');
-                    RoundClock::open($event, $round, $now);
+                    RoundClock::open($event, $round, $this->board);
                     break;
                 case 'close':
                 case 'reveal':
@@ -107,6 +110,9 @@ final class LiveGame
                     $event->liveRounds()->where('state', 'pending')->update(['state' => 'voided']);
                     $event->state = $action === 'complete' ? EventState::Completed : EventState::Cancelled;
                     $event->save();
+                    if ($event->state === EventState::Completed) {
+                        EventStandings::record($event, $this->board, $now);
+                    }
                     break;
                 default:
                     abort(422, 'Unsupported game action.');

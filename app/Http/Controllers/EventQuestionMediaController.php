@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Gameplay\PlayRules;
 use App\Domain\Questions\ManageQuestions;
 use App\Domain\Questions\QuestionMedia;
 use App\Models\TriviaEvent;
@@ -12,17 +13,17 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EventQuestionMediaController extends Controller
 {
-    public function prompt(TriviaEvent $event, string $question, string $image): StreamedResponse
+    public function prompt(Request $request, TriviaEvent $event, string $question, string $image): StreamedResponse
     {
-        Gate::authorize('manage', $event);
+        PlayRules::authorizeHost($request->user(), $event);
         $image = $event->questions()->findOrFail($question)->images()->findOrFail($image);
 
         return QuestionMedia::response($image->path, $image->mime);
     }
 
-    public function option(TriviaEvent $event, string $question, string $option): StreamedResponse
+    public function option(Request $request, TriviaEvent $event, string $question, string $option): StreamedResponse
     {
-        Gate::authorize('manage', $event);
+        PlayRules::authorizeHost($request->user(), $event);
         $option = $event->questions()->findOrFail($question)->options()->findOrFail($option);
         abort_if($option->image_path === null, 404);
 

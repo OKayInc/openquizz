@@ -3,6 +3,7 @@
 namespace App\Domain\Questions;
 
 use App\Domain\Events\EventState;
+use App\Domain\Gameplay\PlayRules;
 use App\Domain\Identity\AuditLog;
 use App\Models\TriviaEvent;
 use App\Models\TriviaQuestion;
@@ -37,9 +38,9 @@ final class ReuseQuestions
                 $source = $events->get($source->id);
                 $destination = $events->get($data['destination_event_id']);
                 abort_if($source === null || $destination === null, 404);
-                $gate = Gate::forUser($actor->fresh());
-                $gate->authorize('manage', $source);
-                $gate->authorize('manage', $destination);
+                $actor = $actor->fresh();
+                PlayRules::authorizeHost($actor, $source);
+                Gate::forUser($actor)->authorize('manage', $destination);
                 abort_unless($destination->state === EventState::Draft, 422);
 
                 // Fetch from the source relation, never by an unrestricted question ID.
@@ -71,6 +72,7 @@ final class ReuseQuestions
                         'is_tiebreaker' => $question->is_tiebreaker,
                         'time_limit_seconds' => $question->time_limit_seconds,
                     ]);
+                    $copy->catalogue_version_id = $question->catalogue_version_id;
                     $copy->position = ++$position;
                     $copy->save();
 

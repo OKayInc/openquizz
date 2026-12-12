@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — M6.2 question catalogue and M6.3 participant statistics
+
+Private question collections, moderated global listings, independent draft
+copies and version-specific difficulty and response statistics. Private
+individual and team history, category reports, eligibility snapshots and
+final standings. See [upgrade notes](docs/M6.md) for the three migrations.
+
 ## Unreleased — M3 UUIDv7 primary keys
 
 New application records receive UUIDv7 primary keys. Existing UUIDv4 records,
