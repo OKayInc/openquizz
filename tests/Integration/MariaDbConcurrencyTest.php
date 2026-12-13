@@ -294,6 +294,7 @@ class MariaDbConcurrencyTest extends TestCase
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+\Tests\TestEnvironment::verify($app, true);
 \Illuminate\Support\Facades\Event::fake([\App\Events\ParticipantLobbyChanged::class, \App\Events\GameStateChanged::class]);
 $event = \App\Models\TriviaEvent::findOrFail($argv[2]);
 $user = \App\Models\User::findOrFail($argv[3]);
@@ -351,7 +352,9 @@ PHP;
             'APP_ENV' => 'testing',
             'APP_KEY' => (string) config('app.key'),
             'DB_CONNECTION' => 'mariadb',
-            'DB_URL' => false,
+            'DB_URL' => '',
+            'DB_SOCKET' => '',
+            'TRIVIA_MARIADB_CONCURRENCY' => '1',
             'DB_HOST' => (string) $db['host'],
             'DB_PORT' => (string) $db['port'],
             'DB_DATABASE' => (string) $db['database'],
@@ -360,6 +363,8 @@ PHP;
             'QUEUE_CONNECTION' => 'sync',
             'BROADCAST_CONNECTION' => 'log',
             'CACHE_STORE' => 'array',
+            'SESSION_DRIVER' => 'array',
+            'MAIL_MAILER' => 'array',
         ]);
         $process->setTimeout(20);
 

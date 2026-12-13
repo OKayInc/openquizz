@@ -127,11 +127,34 @@ acquire an exclusive lock on `trivia_events`. Host mutations still serialize
 through the event row. This is especially important for events with many
 connected participants.
 
-The concurrency tests in `tests/Integration/MariaDbConcurrencyTest.php` use
+### Test isolation
+
+Keep PHPUnit, `artisan test` and `composer test` out of the deployment
+directory. Use CI or a separate development checkout with its own environment,
+storage, credentials and uncached configuration. Tests can drop tables, reverse
+migrations and purge users. DDL on MariaDB can implicitly commit changes
+even inside a test transaction. Never clear the live cache to run the suite.
+
+The default suite checks the resolved Laravel environment and database
+before Laravel runs test migrations. Only SQLite `:memory:` is allowed, with
+no URL or read/write overrides. Use array mail, cache and session drivers
+and a sync queue. The separate concurrency tests in
+`tests/Integration/MariaDbConcurrencyTest.php` use
 an **ephemeral** MariaDB database named `trivia_test_m3_concurrency` and the
-explicit guard `TRIVIA_MARIADB_CONCURRENCY=1`. GitHub Actions provisions this
+explicit guard `TRIVIA_MARIADB_CONCURRENCY=1` over TCP on `127.0.0.1`.
+GitHub Actions provisions this
 test database. Never point those tests at production or use production
 credentials. SQLite tests are not a substitute for InnoDB locking behavior.
+
+If a previous release's tests ran with live settings, stop writes and
+preserve both the current database and the last pre-test backup. Check
+the actual schema and data against an isolated restore. In particular,
+direct migration calls can leave the M5 migration recorded while removing
+`event_teams.captain_user_id`, team rows and registration links. Check
+gameplay settings, question overrides and newly created accounts as well.
+Migration status alone cannot confirm a successful recovery.
+
+### Scheduling
 
 M3 has no scheduled gameplay jobs. Introduce scheduling only when a later
 milestone requires it.

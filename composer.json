@@ -46,7 +46,6 @@
             "npx concurrently -k -n web,queue,reverb,vite \"php artisan serve --host=127.0.0.1\" \"php artisan queue:work redis --sleep=1 --tries=3 --timeout=60\" \"php artisan reverb:start\" \"npm run dev\""
         ],
         "test": [
-            "@php artisan config:clear --ansi @no_additional_args",
             "@php artisan test"
         ],
         "post-autoload-dump": [
