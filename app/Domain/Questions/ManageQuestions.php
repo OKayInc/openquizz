@@ -100,6 +100,13 @@ final class ManageQuestions
                     'is_tiebreaker' => $data['is_tiebreaker'] ?? false,
                     'time_limit_seconds' => $data['time_limit_seconds'] ?? null,
                 ]);
+                if ($question->catalogue_version_id && (
+                    $uploads || $question->isDirty(['prompt', 'answer_type', 'exact_answer'])
+                    || ($question->getOriginal('alternative_answers') ?? []) !== ($question->alternative_answers ?? [])
+                    || $this->changedOptions($oldOptions, $prepared, (int) ($data['correct_option'] ?? -1))
+                )) {
+                    $question->catalogue_version_id = null;
+                }
                 if (! $question->exists) {
                     $question->position = ((int) $event->questions()->max('position')) + 1;
                 }
@@ -145,6 +152,21 @@ final class ManageQuestions
 
             throw $exception;
         }
+    }
+
+    /** The editor regenerates option IDs even for a change to just the clock. */
+    private function changedOptions(Collection $old, array $prepared, int $correctIndex): bool
+    {
+        $before = $old->values()->map(fn ($option) => [$option->label, $option->is_correct, $option->image_sha256])->all();
+        $after = [];
+        foreach ($prepared as $index => $item) {
+            if ($item['upload']) {
+                return true;
+            }
+            $after[] = [$item['label'], $index === $correctIndex, $item['image']['sha256'] ?? null];
+        }
+
+        return $before !== $after;
     }
 
     private function validate(TriviaEvent $event, array $input): array
@@ -279,6 +301,10 @@ final class ManageQuestions
             $image->update(['position' => ((int) $question->images()->reorder()->max('position')) + 1]);
             $neighbor->update(['position' => $position]);
             $image->update(['position' => $next]);
+            if ($question->catalogue_version_id) {
+                $question->catalogue_version_id = null;
+                $question->save();
+            }
             AuditLog::record('questions.image_moved', $actor, $event);
         });
     }
@@ -287,7 +313,12 @@ final class ManageQuestions
     {
         DB::transaction(function () use ($actor, $event, $questionId, $imageId): void {
             $event = $this->lockDraft($actor, $event);
-            $image = $event->questions()->findOrFail($questionId)->images()->findOrFail($imageId);
+            $question = $event->questions()->findOrFail($questionId);
+            $image = $question->images()->findOrFail($imageId);
+            if ($question->catalogue_version_id) {
+                $question->catalogue_version_id = null;
+                $question->save();
+            }
             $path = $image->path;
             $image->delete();
             DB::afterCommit(fn () => QuestionMedia::remove([$path]));

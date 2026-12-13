@@ -81,7 +81,7 @@ final class EventReadiness
         return ['question_count' => $count, 'issues' => $issues];
     }
 
-    private function questionIssues(TriviaEvent $event, TriviaQuestion $question, bool $verifyHashes): array
+    public function questionIssues(TriviaEvent $event, TriviaQuestion $question, bool $verifyHashes): array
     {
         $issues = [];
         if (trim($question->prompt) === '') {

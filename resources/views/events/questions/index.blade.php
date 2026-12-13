@@ -2,7 +2,7 @@
 @section('title', 'Questions · '.$event->name)
 @section('content')
 <a href="{{ route('events.show', $event) }}">Back to event</a>
-<h1 class="h2 my-4">Question bank · {{ $event->name }}</h1>
+<h1 class="h2 my-4 text-break">Question bank · {{ $event->name }}</h1>
 @php($draft = $event->state === \App\Domain\Events\EventState::Draft)
 <p class="text-secondary">Questions and categories belong to this event. All its authorized hosts can collaborate.</p>
 @if (! $draft)
@@ -12,6 +12,7 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <h2 class="h4 mb-0">Questions ({{ $questions->total() }})</h2>
         <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('catalogue.index') }}" class="btn btn-outline-primary">Question catalogue</a>
             <a href="{{ route('events.preview', $event) }}" class="btn btn-outline-primary">Audience preview</a>
             <a href="{{ route('events.publication.review', $event) }}" class="btn btn-outline-primary">Review &amp; publish</a>
             @if ($draft)
@@ -36,7 +37,7 @@
                 </div>
                 <button class="btn btn-outline-primary" type="submit">Copy selected</button>
             </div>
-            <div class="form-text">Custom scoring and time limits are preserved. Inherited rules use the destination defaults. Matching categories are reused.</div>
+            <div class="form-text">Custom time limits are preserved. Scoring and inherited rules use the destination defaults. Matching categories are reused.</div>
         </form>
     @endif
     @forelse ($questions as $question)
@@ -56,7 +57,7 @@
                             {{ $ordinal }}. {{ $question->prompt }}
                         @endif
                     </p>
-                    <p class="small text-secondary mb-1">{{ str_replace('_', ' ', ucfirst($question->answer_type->value)) }} · {{ $question->category?->name ?? 'Uncategorized' }} · {{ $question->images_count }} question image(s)</p>
+                    <p class="small text-secondary mb-1 text-break">{{ str_replace('_', ' ', ucfirst($question->answer_type->value)) }} · {{ $question->category?->name ?? 'Uncategorized' }} · {{ $question->images_count }} question image(s)</p>
                     <p class="small mb-0">
                         @if ($question->is_tiebreaker)
                             <span class="badge text-bg-warning">Tie-breaker</span>
@@ -66,6 +67,7 @@
                         {{ ($question->answer_mode ?? $event->answer_mode->value) === 'direct' ? 'Direct answer' : 'Buzzer ('.$question->buzzer_delivery.')' }} ·
                         {{ $question->time_limit_seconds ?? $event->question_time_limit_seconds }} seconds
                     </p>
+                    <a class="btn btn-sm btn-outline-secondary mt-2" href="{{ route('catalogue.create', [$event, $question]) }}">Save to my catalogue</a>
                 </div>
                 @if ($draft)
                     <div class="d-flex flex-wrap align-items-center gap-2">

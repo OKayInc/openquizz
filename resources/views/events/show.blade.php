@@ -1,9 +1,10 @@
 @extends('layouts.account')
 @section('title', $event->name)
 @section('content')
+@php($canViewQuestions = \App\Domain\Gameplay\PlayRules::isHost(auth()->user(), $event))
 @php($viewerTimezone = \App\Support\ViewerTime::zone(request()))
 <a href="{{ route('dashboard') }}">Back to dashboard</a>
-<h1 class="h2 my-4">{{ $event->name }}</h1>
+<h1 class="h2 my-4 text-break">{{ $event->name }}</h1>
 @include('events.invitation-results')
 <p>Status: {{ ucfirst($event->state->value) }}</p>
 @if ($event->scheduled_at)
@@ -24,9 +25,17 @@
 @endif
 <section class="module-card mb-4">
     <h2>Live game</h2>
-    <p>Control question order, the game timer, pause/resume and answer reveal.</p>
-    <a class="btn btn-primary" href="{{ route('game.show', $event) }}">Open live game controller</a>
+    @if ($canViewQuestions)
+        <p>Control question order, the game timer, pause/resume and answer reveal.</p>
+        <a class="btn btn-primary" href="{{ route('game.show', $event) }}">Open live game controller</a>
+    @else
+        <a class="btn btn-primary" href="{{ route('game.show', $event) }}">Open player view</a>
+    @endif
+    @if ($event->state === \App\Domain\Events\EventState::Completed && $canViewQuestions)
+        <a class="btn btn-outline-primary" href="{{ route('events.statistics', $event) }}">Results by category</a>
+    @endif
 </section>
+@if ($canViewQuestions)
 <section class="module-card mb-4">
     <h2>Review and publication</h2>
     <p>Check event readiness, preview questions and manage publication.</p>
@@ -35,6 +44,7 @@
         <a class="btn btn-outline-primary" href="{{ route('events.preview', $event) }}">Audience preview</a>
     </div>
 </section>
+@endif
 <section class="module-card mb-4">
     <h2>Participant registration</h2>
     @if ($event->state === \App\Domain\Events\EventState::Scheduled)
@@ -184,11 +194,13 @@
     @endif
 </section>
 @include('participants.paid-deregistrations', ['nameHeading' => 'Participant', 'nameRelation' => 'user'])
+@if ($canViewQuestions)
 <section class="module-card mb-4">
     <h2>Questions</h2>
     <p>Manage the questions and categories for this event.</p>
     <a class="btn btn-primary" href="{{ route('events.questions.index', $event) }}">Question bank</a>
 </section>
+@endif
 <section class="module-card mb-4">
     <h2>Active hosts</h2>
     @foreach ($event->hosts as $host)

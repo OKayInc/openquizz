@@ -25,7 +25,7 @@ class PurgeUsersCommand extends Command
     ];
 
     // Optional tables allow the command to run on an existing pre-M2/M3 installation.
-    private const OPTIONAL_TABLES = ['score_entries', 'play_commands', 'play_suggestions', 'play_attempts', 'live_rounds', 'participant_invitations', 'event_deregistrations', 'event_registrations', 'event_teams', 'question_options', 'question_images', 'trivia_questions', 'question_categories'];
+    private const OPTIONAL_TABLES = ['round_exposures', 'event_standings', 'score_entries', 'play_commands', 'play_suggestions', 'play_attempts', 'live_rounds', 'participant_invitations', 'event_deregistrations', 'event_registrations', 'event_teams', 'question_options', 'question_images', 'trivia_questions', 'question_categories', 'catalogue_media', 'catalogue_versions', 'catalogue_items'];
 
     public function handle(): int
     {
@@ -85,6 +85,9 @@ class PurgeUsersCommand extends Command
             }
             if (Schema::hasTable('question_options') && Schema::hasColumn('question_options', 'image_path')) {
                 $paths = [...$paths, ...DB::table('question_options')->whereNotNull('image_path')->pluck('image_path')->all()];
+            }
+            if (Schema::hasTable('catalogue_media')) {
+                $paths = [...$paths, ...DB::table('catalogue_media')->pluck('path')->all()];
             }
             DB::afterCommit(fn () => QuestionMedia::remove($paths));
             foreach ($tables as $table) {

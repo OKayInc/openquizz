@@ -85,6 +85,22 @@ class DoctorCommand extends Command
                 }
             }
         });
+        $check('M6 catalogue and statistics schema', function (): void {
+            $columns = [
+                'catalogue_items' => ['id', 'owner_id', 'creation_key'],
+                'catalogue_versions' => ['id', 'catalogue_item_id', 'revision', 'snapshot', 'status', 'access'],
+                'catalogue_media' => ['catalogue_version_id', 'kind', 'path', 'sha256'],
+                'trivia_questions' => ['catalogue_version_id'],
+                'live_rounds' => ['catalogue_version_id', 'category_name', 'difficulty', 'contestant_count', 'answer_deadline_at'],
+                'round_exposures' => ['live_round_id', 'contestant_id', 'user_id'],
+                'event_standings' => ['trivia_event_id', 'contestant_id', 'points', 'place', 'completed_at'],
+            ];
+            foreach ($columns as $table => $required) {
+                if (! Schema::hasColumns($table, $required)) {
+                    throw new RuntimeException('Missing catalogue or statistics migration.');
+                }
+            }
+        });
         $check('Private question media read/write/delete', function (): void {
             if (config('filesystems.disks.'.QuestionMedia::DISK.'.driver') !== 'local'
                 || config('filesystems.disks.'.QuestionMedia::DISK.'.serve')

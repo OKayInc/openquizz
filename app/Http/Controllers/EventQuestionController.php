@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Events\EventState;
+use App\Domain\Gameplay\PlayRules;
 use App\Domain\Questions\ManageQuestions;
 use App\Models\TriviaEvent;
 use Illuminate\Contracts\View\View;
@@ -16,7 +17,7 @@ class EventQuestionController extends Controller
 
     public function index(Request $request, TriviaEvent $event): View
     {
-        Gate::authorize('manage', $event);
+        PlayRules::authorizeHost($request->user(), $event);
 
         $user = $request->user();
         $targets = $user->is_system_owner ? TriviaEvent::query() : $user->hostedEvents();

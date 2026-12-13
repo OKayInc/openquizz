@@ -3,8 +3,14 @@
 A self-hosted, open-source trivia system built with Laravel, Blade, Bootstrap 5,
 ordinary JavaScript, Redis, and Laravel Echo/Reverb. MIT licensed.
 
-**Current milestone — M5, live answers and scoring.** Hosts can run free events
-with individual players or teams, collect direct answers, manage a buzzer queue
+**M6.2 and M6.3 — Question catalogue and participant statistics.** Hosts
+can save private versions, submit questions for global review and import
+approved free questions into drafts. Players can review their own and team
+results across completed events. See the [catalogue, statistics and upgrade
+guide](docs/M6.md). M6.1 (Telegram) is deferred.
+
+Hosts can run free events with individual players or teams, collect direct
+answers, manage a buzzer queue
 and control when results become visible. Players use their phones to answer.
 A separate presentation view keeps the host console, answer key and private
 scores off the big screen. First-place ties can trigger reserved questions.

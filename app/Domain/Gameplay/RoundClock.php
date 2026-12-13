@@ -3,6 +3,8 @@
 namespace App\Domain\Gameplay;
 
 use App\Domain\Events\EventState;
+use App\Domain\Scoring\RoundExposures;
+use App\Domain\Scoring\Scoreboard;
 use App\Jobs\ExpireLiveRound;
 use App\Models\LiveRound;
 use App\Models\TriviaEvent;
@@ -26,11 +28,14 @@ final class RoundClock
         });
     }
 
-    public static function open(TriviaEvent $event, LiveRound $round, CarbonImmutable $now): void
+    public static function open(TriviaEvent $event, LiveRound $round, Scoreboard $board): void
     {
+        // Roster writes must not eat into a contestant's answer window.
+        $round->contestant_count = RoundExposures::record($round, $board->roster($event));
+        $now = CarbonImmutable::now();
         $round->state = QuestionState::Open;
         $round->opened_at = $now;
-        $round->deadline_at = $now->addSeconds($round->duration_seconds);
+        $round->answer_deadline_at = $round->deadline_at = $now->addSeconds($round->duration_seconds);
         $round->save();
         $event->active_live_round_id = $round->id;
         $event->save();
@@ -89,7 +94,7 @@ final class RoundClock
     public static function resume(LiveRound $round, CarbonImmutable $now): void
     {
         if ($round->state === QuestionState::Open) {
-            $round->deadline_at = $now->addMicroseconds($round->remaining_us ?? $round->remaining_seconds * 1000000);
+            $round->answer_deadline_at = $round->deadline_at = $now->addMicroseconds($round->remaining_us ?? $round->remaining_seconds * 1000000);
             $round->remaining_us = $round->remaining_seconds = null;
             $round->save();
             self::schedule($round, $round->deadline_at);

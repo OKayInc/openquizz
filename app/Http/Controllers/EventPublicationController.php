@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Events\EventReadiness;
 use App\Domain\Events\PublishEvent;
+use App\Domain\Gameplay\PlayRules;
 use App\Domain\Questions\AudienceQuestion;
 use App\Models\TriviaEvent;
 use Illuminate\Http\RedirectResponse;
@@ -24,9 +25,9 @@ class EventPublicationController extends Controller
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    public function preview(TriviaEvent $event): Response
+    public function preview(Request $request, TriviaEvent $event): Response
     {
-        Gate::authorize('manage', $event);
+        PlayRules::authorizeHost($request->user(), $event);
         // Do not even select exact answers or correctness flags for this page.
         $questions = $event->questions()->orderBy('position')->with([
             'images:id,trivia_question_id,position',

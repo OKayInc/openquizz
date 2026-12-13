@@ -59,6 +59,7 @@ class AuditContentCommand extends Command
             $references = [];
             $mediaCount = 0;
             $rows = [
+                DB::table('catalogue_media')->select('id', 'path', 'mime', 'size_bytes', 'sha256')->lazyById(100),
                 DB::table('question_images')->select('id', 'path', 'mime', 'size_bytes', 'sha256')->lazyById(100),
                 DB::table('question_options')->whereNotNull('image_path')
                     ->selectRaw('id, image_path as path, image_mime as mime, image_size_bytes as size_bytes, image_sha256 as sha256')->lazyById(100),
@@ -67,7 +68,7 @@ class AuditContentCommand extends Command
             foreach ($rows as $kind => $items) {
                 foreach ($items as $item) {
                     $mediaCount++;
-                    $reference = ($kind === 0 ? 'Question image ' : 'Option image ').$item->id;
+                    $reference = ['Catalogue image ', 'Question image ', 'Option image '][$kind].$item->id;
                     $path = (string) $item->path;
 
                     if (isset($references[$path])) {

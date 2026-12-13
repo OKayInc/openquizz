@@ -184,7 +184,7 @@ final class Scoreboard
     }
 
     /** Each checked-in person has both a personal and a scoring identity. */
-    private function roster(TriviaEvent $event): Collection
+    public function roster(TriviaEvent $event): Collection
     {
         $roster = $event->registrations()->getQuery()
             ->join('users', 'users.id', '=', 'event_registrations.user_id')
