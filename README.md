@@ -120,6 +120,10 @@ The explicit fixture seeder refuses production execution, even with `--force`.
 
 ## Development checks
 
+Run the suite only in a separate development checkout or CI. It deliberately
+reverses migrations, drops tables and tests account purging. Never run it in
+a deployed directory. For a live site use the [operations checks](docs/OPERATIONS.md).
+
 ```bash
 composer validate --strict
 php artisan test
@@ -129,8 +133,10 @@ npm run build
 php artisan view:cache
 ```
 
-Tests use an isolated in-memory SQLite database and array cache/session drivers;
-they do not require Redis. `npm run smoke` is the separate real-service check.
+The default suite requires in-memory SQLite, array cache, mail and sessions,
+and a synchronous queue. It refuses cached Laravel configuration. Keep the
+deployment cache intact and use an uncached local checkout for testing.
+`npm run smoke` is the separate real-service check.
 See [M0 acceptance](docs/M0.md), [architecture](docs/ARCHITECTURE.md),
 [gameplay rules](docs/GAMEPLAY.md), and [operations](docs/OPERATIONS.md).
 Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md).
