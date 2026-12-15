@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Identity\AccountRules;
 use App\Domain\Identity\AuditLog;
+use App\Domain\Identity\CatalogueApiTokens;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Registered;
@@ -106,6 +107,7 @@ class AccountController extends Controller
         $status = Password::reset($input + ['password_confirmation' => $request->input('password_confirmation')], function (User $user, string $password): void {
             DB::transaction(function () use ($user, $password): void {
                 $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
+                app(CatalogueApiTokens::class)->revokeAll($user);
                 AuditLog::record('account.password_reset', $user, subject: $user);
             });
             event(new PasswordReset($user));
@@ -137,6 +139,9 @@ class AccountController extends Controller
                 DB::table('password_reset_tokens')->where('email', $previousEmail)->delete();
             }
             $user->save();
+            if ($emailChanged) {
+                app(CatalogueApiTokens::class)->revokeAll($user);
+            }
             AuditLog::record('account.profile_updated', $user, subject: $user);
         });
 
@@ -178,6 +183,7 @@ class AccountController extends Controller
         $user = $request->user();
         DB::transaction(function () use ($user, $input): void {
             $user->forceFill(['password' => $input['password'], 'remember_token' => Str::random(60)])->save();
+            app(CatalogueApiTokens::class)->revokeAll($user);
             DB::table('password_reset_tokens')->where('email', $user->email)->delete();
             AuditLog::record('account.password_changed', $user, subject: $user);
         });

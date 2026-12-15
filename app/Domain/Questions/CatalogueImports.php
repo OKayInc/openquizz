@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use JsonException;
 use Throwable;
 
 /** Source retrieval and staging never write the live question catalogue. */
@@ -88,6 +89,52 @@ final class CatalogueImports
 
             return $batch;
         }, 3);
+    }
+
+    /** JSON integrations use the same bounded parser and staging rules as uploaded files. */
+    public function startJson(User $actor, array $questions, array $input): CatalogueImportBatch
+    {
+        $this->freshActor($actor, false, true);
+        Validator::make(['questions' => $questions], [
+            'questions' => ['required', 'array', 'list', 'min:1', 'max:1000'],
+        ])->validate();
+        try {
+            $contents = json_encode(['questions' => $this->canonicalJson($questions)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, 32);
+        } catch (JsonException) {
+            throw ValidationException::withMessages(['questions' => 'Provide valid UTF-8 JSON with a nesting depth below 32.']);
+        }
+        if (strlen($contents) > 2048 * 1024) {
+            throw ValidationException::withMessages(['questions' => 'The encoded question list must not exceed 2048 KiB.']);
+        }
+        $path = tempnam(sys_get_temp_dir(), 'catalogue-json-');
+        abort_unless(is_string($path), 500);
+        try {
+            abort_unless(file_put_contents($path, $contents) === strlen($contents), 500);
+            // This is a server-created, private temporary file, not a browser upload.
+            // The final flag permits Symfony to read it without is_uploaded_file().
+            $file = new UploadedFile($path, 'api-questions.json', 'application/json', null, true);
+
+            return $this->startFile($actor, 'json', $file, $input);
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    private function canonicalJson(array $value): array
+    {
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+        foreach ($value as &$item) {
+            if (is_array($item)) {
+                $item = $this->canonicalJson($item);
+            }
+        }
+        unset($item);
+
+        return $value;
     }
 
     public function startRemote(User $actor, string $providerId, array $input): CatalogueImportBatch
@@ -388,6 +435,7 @@ final class CatalogueImports
             $item->duplicate_of_id = $canonical?->id;
             $item->raw_payload = $raw;
             $item->candidate = $candidate;
+            $item->text_fingerprint = $errors === [] ? CatalogueTextIdentity::question($candidate) : null;
             $item->validation_errors = $errors;
             $item->requires_enrichment = $batch->requires_enrichment;
             $item->promotion_key = (string) Str::uuid7();

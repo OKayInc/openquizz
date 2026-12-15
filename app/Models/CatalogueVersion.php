@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Hidden(['snapshot', 'import_provenance', 'submission_key', 'request_hash'])]
+#[Hidden(['snapshot', 'import_provenance', 'text_fingerprint', 'submission_key', 'request_hash'])]
 class CatalogueVersion extends Model
 {
     use HasUuidPrimaryKey;

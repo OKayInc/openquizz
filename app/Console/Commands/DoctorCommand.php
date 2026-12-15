@@ -131,6 +131,20 @@ class DoctorCommand extends Command
                 }
             }
         });
+        $check('M6.2.3 catalogue API schema', function (): void {
+            $columns = [
+                'catalogue_api_tokens' => ['id', 'user_id', 'token_hash', 'scopes', 'expires_at', 'revoked_at'],
+                'catalogue_api_activities' => ['id', 'request_id', 'token_id', 'route_pattern', 'status'],
+                'catalogue_review_requests' => ['id', 'user_id', 'status', 'requested_checks', 'source_fingerprint', 'pending_key', 'submission_key'],
+                'catalogue_versions' => ['text_fingerprint'],
+                'catalogue_import_items' => ['text_fingerprint'],
+            ];
+            foreach ($columns as $table => $required) {
+                if (! Schema::hasColumns($table, $required)) {
+                    throw new RuntimeException('Missing catalogue API migration.');
+                }
+            }
+        });
         $check('XLSX import support', function (): void {
             $setting = CatalogueProviderSetting::query()->where('provider_id', 'xlsx')->first();
             if ($setting !== null && ! $setting->enabled) {

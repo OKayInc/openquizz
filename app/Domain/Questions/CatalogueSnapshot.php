@@ -33,6 +33,7 @@ final class CatalogueSnapshot
             ...$question->only(self::QUESTION_FIELDS),
             'options' => $question->options->map->only(['label', 'is_correct', 'position'])->all(),
         ];
+        $version->text_fingerprint = CatalogueTextIdentity::version($version);
         $version->save();
 
         foreach ($question->images as $image) {

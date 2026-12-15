@@ -97,6 +97,7 @@ final class ManageCatalogue
                         'position' => array_search($index, array_keys($options), true) + 1,
                     ], array_keys($options), $options)),
                 ];
+                $version->text_fingerprint = CatalogueTextIdentity::version($version);
                 $version->save();
 
                 foreach ($prompts as $index => $image) {
@@ -256,6 +257,7 @@ final class ManageCatalogue
         $version->prompt = $source->prompt;
         $version->answer_type = $source->answer_type;
         $version->snapshot = $source->snapshot;
+        $version->text_fingerprint = CatalogueTextIdentity::version($version);
         $version->import_provenance = $source->import_provenance;
         $version->submission_key = $key;
         $version->request_hash = $hash;

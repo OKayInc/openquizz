@@ -4,14 +4,18 @@ namespace Tests\Integration;
 
 use App\Domain\Events\EventState;
 use App\Domain\Gameplay\LiveGame;
+use App\Domain\Identity\CatalogueApiTokens;
 use App\Domain\Participants\ManageTeams;
 use App\Domain\Participants\ParticipationMode;
 use App\Domain\Participants\RegisterParticipant;
 use App\Domain\Questions\CatalogueImports;
+use App\Domain\Questions\CatalogueReviews;
+use App\Domain\Questions\ManageCatalogue;
 use App\Events\GameStateChanged;
 use App\Events\ParticipantLobbyChanged;
 use App\Models\CatalogueImportBatch;
 use App\Models\CatalogueImportItem;
+use App\Models\CatalogueReviewRequest;
 use App\Models\CatalogueVersion;
 use App\Models\EventRegistration;
 use App\Models\TriviaEvent;
@@ -327,6 +331,117 @@ class MariaDbConcurrencyTest extends TestCase
         }
     }
 
+    public function test_parallel_catalogue_creates_with_one_author_request_key_return_one_immutable_revision(): void
+    {
+        $actor = User::factory()->create(['can_create_events' => true]);
+        $event = TriviaEvent::factory()->create(['created_by' => $actor->id]);
+        $fields = [
+            'prompt' => 'Two integrations retry the same question', 'answer_type' => 'text',
+            'exact_answer' => 'One immutable revision', 'country' => null,
+            'source' => 'Concurrency fixture', 'licence' => 'CC0 1.0',
+            'submission_key' => (string) Str::uuid7(),
+        ];
+        $workers = [
+            $this->worker('catalogue-create', $event, $actor, json_encode($fields, JSON_THROW_ON_ERROR)),
+            $this->worker('catalogue-create', $event, $actor, json_encode(array_reverse($fields, true), JSON_THROW_ON_ERROR)),
+        ];
+        $holder = $this->lockAuthor($actor);
+
+        try {
+            foreach ($workers as $worker) {
+                $worker->start();
+            }
+            foreach ($workers as $worker) {
+                $this->assertWorkerBlocked($worker, 'author-row');
+            }
+            $holder->commit();
+            foreach ($workers as $worker) {
+                $worker->wait();
+                $this->assertTrue($worker->isSuccessful(), $worker->getErrorOutput().$worker->getOutput());
+            }
+
+            $version = CatalogueVersion::whereHas('item', fn ($query) => $query->where('owner_id', $actor->id))->sole();
+            foreach ($workers as $worker) {
+                $this->assertStringContainsString('VERSION '.$version->id, $worker->getOutput());
+            }
+            $this->assertSame(1, DB::table('catalogue_items')->where('owner_id', $actor->id)->count());
+            $this->assertSame(1, $version->revision);
+            $this->assertSame('private', $version->status);
+            $this->assertSame($fields['prompt'], $version->prompt);
+            $this->assertSame($fields['exact_answer'], $version->snapshot['exact_answer']);
+            $this->assertNull($version->country);
+            $this->assertSame(1, DB::table('audit_entries')->where('actor_id', $actor->id)
+                ->where('action', 'catalogue.authored')->count());
+            $this->assertSame(0, $event->questions()->count());
+        } finally {
+            $this->releaseEventLock($holder);
+            foreach ($workers as $worker) {
+                if ($worker->isRunning()) {
+                    $worker->stop(1);
+                }
+            }
+        }
+    }
+
+    public function test_parallel_ai_review_retries_from_two_tokens_preserve_one_pending_intent(): void
+    {
+        $actor = User::factory()->create(['can_create_events' => true]);
+        $event = TriviaEvent::factory()->create(['created_by' => $actor->id]);
+        $version = app(ManageCatalogue::class)->save($actor, null, [
+            'prompt' => 'Review this version only once', 'answer_type' => 'text', 'exact_answer' => 'Once',
+            'submission_key' => (string) Str::uuid7(),
+        ]);
+        $before = $version->fresh()->getAttributes();
+        $tokens = array_map(fn (): string => app(CatalogueApiTokens::class)->issue($actor, [
+            'name' => 'Concurrent integration', 'scopes' => ['reviews:request'],
+        ])->token->id, range(1, 2));
+        $request = [
+            'target_type' => 'catalogue_version', 'target_id' => $version->id,
+            'checks' => CatalogueReviews::CHECKS, 'submission_key' => (string) Str::uuid7(),
+        ];
+        $workers = [
+            $this->worker('catalogue-review', $event, $actor, json_encode($request, JSON_THROW_ON_ERROR), $tokens[0]),
+            $this->worker('catalogue-review', $event, $actor, json_encode([
+                ...$request, 'checks' => array_reverse($request['checks']),
+            ], JSON_THROW_ON_ERROR), $tokens[1]),
+        ];
+        $holder = $this->lockAuthor($actor);
+
+        try {
+            foreach ($workers as $worker) {
+                $worker->start();
+            }
+            foreach ($workers as $worker) {
+                $this->assertWorkerBlocked($worker, 'author-row');
+            }
+            $holder->commit();
+            foreach ($workers as $worker) {
+                $worker->wait();
+                $this->assertTrue($worker->isSuccessful(), $worker->getErrorOutput().$worker->getOutput());
+            }
+
+            $review = CatalogueReviewRequest::where('user_id', $actor->id)->sole();
+            foreach ($workers as $worker) {
+                $this->assertStringContainsString('REVIEW '.$review->id, $worker->getOutput());
+            }
+            $this->assertSame('awaiting_provider', $review->status);
+            $this->assertSame($version->id, $review->catalogue_version_id);
+            $this->assertContains($review->api_token_id, $tokens);
+            $this->assertEqualsCanonicalizing(CatalogueReviews::CHECKS, $review->requested_checks);
+            $this->assertSame(ManageCatalogue::fingerprint($version->fresh()), $review->source_fingerprint);
+            $this->assertSame($before, $version->fresh()->getAttributes());
+            $this->assertSame(1, DB::table('audit_entries')->where('actor_id', $actor->id)
+                ->where('action', 'catalogue.ai_review.requested')->count());
+        } finally {
+            $this->releaseEventLock($holder);
+            foreach ($workers as $worker) {
+                if ($worker->isRunning()) {
+                    $worker->stop(1);
+                }
+            }
+        }
+    }
+
     private function lockAuthor(User $actor): Connection
     {
         config()->set('database.connections.mariadb_hold', config('database.connections.mariadb'));
@@ -393,6 +508,15 @@ if ($argv[1] === 'import-file') {
     $item = \App\Models\CatalogueImportItem::findOrFail($argv[4]);
     $version = app(\App\Domain\Questions\CatalogueImports::class)->promote($user, $item);
     fwrite(STDOUT, 'VERSION '.$version->id."\n");
+} elseif ($argv[1] === 'catalogue-create') {
+    $input = json_decode($argv[4], true, 32, JSON_THROW_ON_ERROR);
+    $version = app(\App\Domain\Questions\ManageCatalogue::class)->save($user, null, $input);
+    fwrite(STDOUT, 'VERSION '.$version->id."\n");
+} elseif ($argv[1] === 'catalogue-review') {
+    $input = json_decode($argv[4], true, 32, JSON_THROW_ON_ERROR);
+    $token = \App\Models\CatalogueApiToken::findOrFail($argv[5]);
+    $review = app(\App\Domain\Questions\CatalogueReviews::class)->request($user, $token, $input);
+    fwrite(STDOUT, 'REVIEW '.$review->id."\n");
 } elseif ($argv[1] === 'register') {
     app(\App\Domain\Participants\RegisterParticipant::class)->enroll($user, $event, null);
 } elseif ($argv[1] === 'check-in') {
