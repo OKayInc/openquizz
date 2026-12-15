@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Hidden(['snapshot', 'submission_key', 'request_hash'])]
+#[Hidden(['snapshot', 'import_provenance', 'submission_key', 'request_hash'])]
 class CatalogueVersion extends Model
 {
     use HasUuidPrimaryKey;
@@ -16,7 +16,7 @@ class CatalogueVersion extends Model
     protected function casts(): array
     {
         return [
-            'revision' => 'integer', 'snapshot' => 'array', 'audience_tags' => 'array', 'reviewed_at' => 'immutable_datetime',
+            'revision' => 'integer', 'snapshot' => 'array', 'audience_tags' => 'array', 'import_provenance' => 'array', 'reviewed_at' => 'immutable_datetime',
             'recommended_correct_points' => 'integer', 'recommended_incorrect_penalty' => 'integer',
             'valid_from' => 'immutable_date', 'valid_until' => 'immutable_date', 'review_on' => 'immutable_date',
         ];

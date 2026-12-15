@@ -3,6 +3,12 @@
 A self-hosted, open-source trivia system built with Laravel, Blade, Bootstrap 5,
 ordinary JavaScript, Redis, and Laravel Echo/Reverb. MIT licensed.
 
+**M6.2.2 — Catalogue providers and staged imports.** Import CSV, JSON and modern
+Excel files, or retrieve questions through the Open Trivia DB provider. Inspect
+validation and duplicate results before saving file-imported questions privately.
+OpenTDB content remains staged for the AI enrichment planned in M6.2.4–M6.2.5.
+See the [provider and import guide](docs/M6.2.2.md).
+
 **M6.2.1 — Manual catalogue management.** Authorized authors can create questions
 directly in the catalogue, manage revisions and media, record the original
 language and apply bulk actions. Draft events offer **Include from catalogue**
@@ -27,7 +33,7 @@ event-wide scoring. Paid gameplay is planned for M7.
 
 - Git, PHP 8.3+ and Composer 2.7+; PHP 8.4/8.5 are also CI targets.
 - Laravel's usual PHP extensions: ctype, curl, dom, fileinfo, filter, hash,
-  mbstring, openssl, pcre, PDO, session, tokenizer, XML; pdo_sqlite for tests and
+  mbstring, openssl, pcre, PDO, session, tokenizer, XML, zip; pdo_sqlite for tests and
   the quick start, pdo_mysql for MariaDB. Enable pcntl/posix for Linux workers.
 - Node.js 22.12+ (Node.js 24 recommended), npm, and Redis 7+.
 - SQLite for M0 development/tests. MariaDB configuration is available for the

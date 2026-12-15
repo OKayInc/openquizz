@@ -9,7 +9,10 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 my-4">
     <h1 class="h2 mb-0">{{ $destinationEvent ? 'Include from catalogue' : 'Question catalogue' }}</h1>
     @unless ($destinationEvent)
-        <a class="btn btn-primary" href="{{ route('catalogue.questions.create') }}">Create question</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary" href="{{ route('catalogue.imports.index') }}">Imports</a>
+            <a class="btn btn-primary" href="{{ route('catalogue.questions.create') }}">Create question</a>
+        </div>
     @endunless
 </div>
 @if ($destinationEvent)
@@ -23,6 +26,11 @@
             <a class="nav-link @if ($scope === 'review') active @endif" href="{{ route('catalogue.index', ['scope' => 'review'] + $selectionParameters) }}">Review submissions</a>
         @endcan
     @endunless
+    @if (! $destinationEvent)
+        @can('access-system')
+            <a class="nav-link" href="{{ route('catalogue.providers.index') }}">Manage providers</a>
+        @endcan
+    @endif
 </nav>
 @if ($playing)
     <p class="alert alert-info">Global questions are unavailable while you are registered in a live or paused game.</p>

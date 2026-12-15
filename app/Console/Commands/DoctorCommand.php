@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Domain\Questions\QuestionMedia;
+use App\Models\CatalogueProviderSetting;
 use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -115,6 +116,31 @@ class DoctorCommand extends Command
             if (! Schema::hasColumn('catalogue_versions', 'audience_tags')
                 || ! Schema::hasColumns('trivia_questions', ['audience_tags', 'education_level', 'country'])) {
                 throw new RuntimeException('Missing question classification migration.');
+            }
+        });
+        $check('M6.2.2 catalogue import schema', function (): void {
+            $columns = [
+                'catalogue_provider_settings' => ['id', 'provider_id', 'enabled', 'config'],
+                'catalogue_import_batches' => ['id', 'user_id', 'provider_id', 'submission_key', 'request_hash', 'provider_state', 'pending_page', 'requires_enrichment'],
+                'catalogue_import_items' => ['id', 'batch_id', 'user_id', 'raw_payload', 'candidate', 'validation_errors', 'source_hash', 'canonical_key', 'duplicate_of_id', 'promotion_key'],
+                'catalogue_versions' => ['import_provenance'],
+            ];
+            foreach ($columns as $table => $required) {
+                if (! Schema::hasColumns($table, $required)) {
+                    throw new RuntimeException('Missing catalogue import migration.');
+                }
+            }
+        });
+        $check('XLSX import support', function (): void {
+            $setting = CatalogueProviderSetting::query()->where('provider_id', 'xlsx')->first();
+            if ($setting !== null && ! $setting->enabled) {
+                $this->line('XLSX provider is disabled; archive support check skipped.');
+
+                return;
+            }
+            if (! class_exists(\ZipArchive::class) || ! class_exists(\DOMDocument::class)) {
+                $this->line('Enable the PHP zip and DOM extensions, or disable the XLSX catalogue provider.');
+                throw new RuntimeException('Enable the PHP zip and DOM extensions for XLSX imports.');
             }
         });
         $check('Private question media read/write/delete', function (): void {

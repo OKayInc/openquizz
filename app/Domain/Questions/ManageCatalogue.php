@@ -80,6 +80,7 @@ final class ManageCatalogue
                 }
                 $version->revision = $previous === null ? 1 : $previous->revision + 1;
                 $version->status = 'private';
+                $version->import_provenance = $previous?->import_provenance;
                 $version->prompt = $data['prompt'];
                 $version->answer_type = $data['answer_type'];
                 $version->submission_key = $key;
@@ -255,6 +256,7 @@ final class ManageCatalogue
         $version->prompt = $source->prompt;
         $version->answer_type = $source->answer_type;
         $version->snapshot = $source->snapshot;
+        $version->import_provenance = $source->import_provenance;
         $version->submission_key = $key;
         $version->request_hash = $hash;
         $version->save();
