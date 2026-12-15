@@ -7,13 +7,18 @@ use App\Domain\Gameplay\LiveGame;
 use App\Domain\Participants\ManageTeams;
 use App\Domain\Participants\ParticipationMode;
 use App\Domain\Participants\RegisterParticipant;
+use App\Domain\Questions\CatalogueImports;
 use App\Events\GameStateChanged;
 use App\Events\ParticipantLobbyChanged;
+use App\Models\CatalogueImportBatch;
+use App\Models\CatalogueImportItem;
+use App\Models\CatalogueVersion;
 use App\Models\EventRegistration;
 use App\Models\TriviaEvent;
 use App\Models\TriviaQuestion;
 use App\Models\User;
 use Illuminate\Database\Connection;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -251,6 +256,87 @@ class MariaDbConcurrencyTest extends TestCase
         }
     }
 
+    public function test_parallel_file_submissions_deduplicate_requests_and_source_rows(): void
+    {
+        foreach ([true, false] as $sameSubmission) {
+            $actor = User::factory()->create(['can_create_events' => true]);
+            $event = TriviaEvent::factory()->create(['created_by' => $actor->id]);
+            $key = (string) Str::uuid7();
+            $rows = json_encode([[
+                'prompt' => 'A concurrency fixture with a private answer',
+                'answer_type' => 'text', 'exact_answer' => 'Private answer',
+            ]]);
+            $holder = $this->lockAuthor($actor);
+            $worker = $this->worker('import-file', $event, $actor, $key, $rows);
+
+            try {
+                $worker->start();
+                $this->assertWorkerBlocked($worker, 'author-row');
+                $holder->commit();
+                app(CatalogueImports::class)->startFile($actor, 'json',
+                    UploadedFile::fake()->createWithContent('concurrent.json', $rows),
+                    ['submission_key' => $sameSubmission ? $key : (string) Str::uuid7()],
+                );
+                $worker->wait();
+                $this->assertTrue($worker->isSuccessful(), $worker->getErrorOutput().$worker->getOutput());
+                $expected = $sameSubmission ? 1 : 2;
+                $this->assertSame($expected, CatalogueImportBatch::where('user_id', $actor->id)->count());
+                $this->assertSame($expected, CatalogueImportItem::where('user_id', $actor->id)->count());
+                $this->assertSame(1, CatalogueImportItem::where('user_id', $actor->id)->where('status', 'pending_review')->count());
+                $this->assertSame($expected - 1, CatalogueImportItem::where('user_id', $actor->id)->where('status', 'duplicate')->count());
+            } finally {
+                $this->releaseEventLock($holder);
+                if ($worker->isRunning()) {
+                    $worker->stop(1);
+                }
+            }
+        }
+    }
+
+    public function test_parallel_promotions_create_one_private_catalogue_version(): void
+    {
+        $actor = User::factory()->create(['can_create_events' => true]);
+        $event = TriviaEvent::factory()->create(['created_by' => $actor->id]);
+        $batch = app(CatalogueImports::class)->startFile($actor, 'json',
+            UploadedFile::fake()->createWithContent('concurrent.json', json_encode([[
+                'prompt' => 'Promote one source row only once', 'answer_type' => 'text', 'exact_answer' => 'Once',
+            ]])),
+            ['submission_key' => (string) Str::uuid7()],
+        );
+        $item = $batch->items()->sole();
+        $holder = $this->lockAuthor($actor);
+        $worker = $this->worker('import-promote', $event, $actor, $item->id);
+
+        try {
+            $worker->start();
+            $this->assertWorkerBlocked($worker, 'author-row');
+            $holder->commit();
+            $version = app(CatalogueImports::class)->promote($actor, $item);
+            $worker->wait();
+            $this->assertTrue($worker->isSuccessful(), $worker->getErrorOutput().$worker->getOutput());
+            $this->assertStringContainsString('VERSION '.$version->id, $worker->getOutput());
+            $this->assertSame($version->id, $item->fresh()->catalogue_version_id);
+            $this->assertSame(1, $batch->fresh()->imported_count);
+            $this->assertSame(1, CatalogueVersion::whereHas('item', fn ($query) => $query->where('owner_id', $actor->id))->count());
+            $this->assertSame('private', $version->fresh()->status);
+        } finally {
+            $this->releaseEventLock($holder);
+            if ($worker->isRunning()) {
+                $worker->stop(1);
+            }
+        }
+    }
+
+    private function lockAuthor(User $actor): Connection
+    {
+        config()->set('database.connections.mariadb_hold', config('database.connections.mariadb'));
+        $holder = DB::connection('mariadb_hold');
+        $holder->beginTransaction();
+        $holder->table('users')->where('id', $actor->id)->lockForUpdate()->first();
+
+        return $holder;
+    }
+
     private function scheduled(array $attributes = []): TriviaEvent
     {
         return TriviaEvent::factory()->create([
@@ -300,7 +386,14 @@ $event = \App\Models\TriviaEvent::findOrFail($argv[2]);
 $user = \App\Models\User::findOrFail($argv[3]);
 fwrite(STDOUT, "READY\n");
 fflush(STDOUT);
-if ($argv[1] === 'register') {
+if ($argv[1] === 'import-file') {
+    $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('concurrent.json', $argv[5]);
+    app(\App\Domain\Questions\CatalogueImports::class)->startFile($user, 'json', $file, ['submission_key' => $argv[4]]);
+} elseif ($argv[1] === 'import-promote') {
+    $item = \App\Models\CatalogueImportItem::findOrFail($argv[4]);
+    $version = app(\App\Domain\Questions\CatalogueImports::class)->promote($user, $item);
+    fwrite(STDOUT, 'VERSION '.$version->id."\n");
+} elseif ($argv[1] === 'register') {
     app(\App\Domain\Participants\RegisterParticipant::class)->enroll($user, $event, null);
 } elseif ($argv[1] === 'check-in') {
     try {
@@ -371,7 +464,7 @@ PHP;
         return $process;
     }
 
-    private function assertWorkerBlocked(Process $worker): void
+    private function assertWorkerBlocked(Process $worker, string $lock = 'event-row'): void
     {
         for ($attempt = 0; $attempt < 100; $attempt++) {
             if (str_contains($worker->getOutput(), 'READY') || ! $worker->isRunning()) {
@@ -382,6 +475,6 @@ PHP;
 
         $this->assertStringContainsString('READY', $worker->getOutput(), $worker->getErrorOutput());
         usleep(150000);
-        $this->assertTrue($worker->isRunning(), 'The concurrent mutation bypassed the event-row lock: '.$worker->getOutput().' '.$worker->getErrorOutput());
+        $this->assertTrue($worker->isRunning(), 'The concurrent mutation bypassed the '.$lock.' lock: '.$worker->getOutput().' '.$worker->getErrorOutput());
     }
 }

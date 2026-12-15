@@ -129,6 +129,27 @@
         @if ($version->review_on && $version->review_on->format('Y-m-d') <= now(\App\Support\ViewerTime::zone(request()))->toDateString())
             <p class="alert alert-warning mb-0 mt-3">The recommended review date has arrived. Check that the question and references are still accurate.</p>
         @endif
+        @if ($version->import_provenance)
+            <details class="mt-3">
+                <summary>Original source and changes</summary>
+                <dl class="row mt-3 mb-0">
+                    @foreach (['provider' => 'Import provider', 'source' => 'Original source', 'source_url' => 'Source address', 'licence' => 'Original licence', 'licence_url' => 'Licence address', 'source_difficulty' => 'Source difficulty estimate'] as $key => $label)
+                        @if (isset($version->import_provenance[$key]) && is_scalar($version->import_provenance[$key]))
+                            <dt class="col-sm-4">{{ $label }}</dt><dd class="col-sm-8 text-break">{{ $version->import_provenance[$key] }}</dd>
+                        @endif
+                    @endforeach
+                </dl>
+                @if (is_array($version->import_provenance['transformations'] ?? null))
+                    <ul class="small mb-0">
+                        @foreach ($version->import_provenance['transformations'] as $change)
+                            @if (is_scalar($change))
+                                <li class="text-break">{{ $change }}</li>
+                            @endif
+                        @endforeach
+                    </ul>
+                @endif
+            </details>
+        @endif
     </section>
 @endunless
 @if ($importable)

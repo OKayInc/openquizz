@@ -148,6 +148,10 @@ final class QuestionCatalogue
                     $version->{$field} = $value;
                 }
                 $version->status = 'private';
+                $version->import_provenance = isset($data['previous_id'])
+                    ? $previous->import_provenance
+                    : ($source->catalogue_version_id === null ? null
+                        : CatalogueVersion::query()->find($source->catalogue_version_id)?->import_provenance);
                 CatalogueSnapshot::capture($source, $version, $written);
                 if ($event->state === EventState::Draft && ($source->catalogue_version_id === null
                     || $item->versions()->whereKey($source->catalogue_version_id)->exists())) {
