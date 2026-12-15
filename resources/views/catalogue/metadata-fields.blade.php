@@ -28,12 +28,11 @@
             </datalist>
             <p id="original-language-help" class="form-text mb-0">Optional. The language in which this question was written. Translation support will be added later.</p>
         </div>
-        @foreach (['audience' => ['Intended audience', 255, 'Families, adults, secondary students'], 'education_level' => ['Educational level', 120, 'Grade 6'], 'country' => ['Country code', 2, 'CA'], 'geographic_relevance' => ['Geographical relevance', 255, 'Ontario, Canada']] as $name => [$label, $limit, $example])
-            <div class="col-md-6">
-                <label for="{{ $name }}" class="form-label">{{ $label }}</label>
-                <input id="{{ $name }}" name="{{ $name }}" class="form-control" maxlength="{{ $limit }}" placeholder="{{ $example }}" value="{{ $field($name) }}">
-            </div>
-        @endforeach
+        @include('questions.classification-fields', ['classificationSource' => $version])
+        <div class="col-md-6">
+            <label for="geographic-relevance" class="form-label">Geographical relevance</label>
+            <input id="geographic-relevance" name="geographic_relevance" class="form-control" maxlength="255" placeholder="Ontario, Canada" value="{{ $field('geographic_relevance') }}">
+        </div>
     </div>
 </section>
 

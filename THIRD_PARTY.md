@@ -37,3 +37,15 @@ Its copyright and full MIT notice are retained, and an ES module export was
 added. The encoder runs locally in the browser. Event and team links are never
 sent to an external QR service. SVG rendering and download controls are application
 code; the encoder is bundled by the existing Vite build.
+
+## Country names and codes
+
+`resources/data/countries.json` contains the two-letter country codes and
+English names extracted from the iso-codes project's ISO 3166-1 dataset:
+https://salsa.debian.org/iso-codes-team/iso-codes/-/blob/main/data/iso_3166-1.json
+
+The extracted data uses `common_name` when available and `name` otherwise, and
+is sorted by its display name. The source file's SHA-256 is recorded in the JSON
+metadata. The dataset's copyright notice and LGPL-2.1-or-later license are
+preserved in `resources/data/iso-codes-LICENSE.txt`. The country selector reads
+this bundled data locally and requires no external lookup service.

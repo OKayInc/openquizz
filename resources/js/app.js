@@ -6,6 +6,7 @@ import './join-links';
 import './participant-lobby';
 import './live-game';
 import './catalogue-editor';
+import './question-classification';
 
 const panel = document.getElementById('foundation-probe');
 if (panel) {

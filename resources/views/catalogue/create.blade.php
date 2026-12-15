@@ -52,6 +52,34 @@
             <input class="form-control" id="licence" name="licence" maxlength="255" value="{{ old('licence') }}">
         </div>
         <div class="col-12">
+            <h3 class="h6">Question classification</h3>
+            @php($classification = \App\Domain\Questions\QuestionClassification::values($question))
+            @php($educationChoices = \App\Domain\Questions\QuestionClassificationOptions::educationLevels())
+            @php($countryChoices = \App\Domain\Questions\QuestionClassificationOptions::countries())
+            <dl class="row mb-2">
+                <dt class="col-sm-4">Intended audience</dt>
+                <dd class="col-sm-8 d-flex flex-wrap gap-1">
+                    @forelse ($classification['audience_tags'] as $tag)
+                        <span class="badge text-bg-secondary text-wrap text-break">{{ $tag }}</span>
+                    @empty
+                        <span>Unspecified</span>
+                    @endforelse
+                </dd>
+                <dt class="col-sm-4">Maximum education level</dt>
+                <dd class="col-sm-8 text-break">{{ $classification['education_level'] === null ? 'Unspecified' : ($educationChoices[$classification['education_level']] ?? $classification['education_level']) }}</dd>
+                <dt class="col-sm-4">Country</dt>
+                <dd class="col-sm-8 text-break">{{ $classification['country'] === null ? 'Unspecified' : ($countryChoices[$classification['country']] ?? $classification['country']) }}</dd>
+            </dl>
+            @if (\App\Domain\Questions\QuestionClassification::hasStoredValues($question) || $question->catalogue_version_id)
+                <p class="form-text mb-0">This classification is copied from the event question.</p>
+            @else
+                <p class="form-text mb-0">This question has no saved classification. A new catalogue entry keeps it unspecified; revising an existing catalogue entry keeps that entry's classification.</p>
+            @endif
+            @if ($event->state === \App\Domain\Events\EventState::Draft)
+                <a href="{{ route('events.questions.edit', [$event, $question]) }}" class="small">Edit classification in the event question</a>
+            @endif
+        </div>
+        <div class="col-12">
             <p class="form-text">Global submissions require a source and licence covering the question and all images. Check embedded image metadata before sharing.</p>
             <button class="btn btn-primary">Save privately</button>
         </div>

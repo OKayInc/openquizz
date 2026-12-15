@@ -71,6 +71,7 @@ final class ReuseQuestions
                         'alternative_answers' => $question->alternative_answers,
                         'is_tiebreaker' => $question->is_tiebreaker,
                         'time_limit_seconds' => $question->time_limit_seconds,
+                        ...QuestionClassification::values($question),
                     ]);
                     $copy->catalogue_version_id = $question->catalogue_version_id;
                     $copy->position = ++$position;

@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['question_category_id', 'prompt', 'answer_type', 'exact_answer', 'answer_mode', 'buzzer_delivery', 'alternative_answers', 'is_tiebreaker', 'time_limit_seconds'])]
+#[Fillable(['question_category_id', 'prompt', 'answer_type', 'exact_answer', 'answer_mode', 'buzzer_delivery', 'alternative_answers', 'is_tiebreaker', 'time_limit_seconds', 'audience_tags', 'education_level', 'country'])]
 #[Hidden(['exact_answer', 'alternative_answers'])]
 class TriviaQuestion extends Model
 {
@@ -23,6 +23,7 @@ class TriviaQuestion extends Model
             'answer_type' => AnswerType::class,
             'position' => 'integer',
             'alternative_answers' => 'array',
+            'audience_tags' => 'array',
             'is_tiebreaker' => 'boolean',
             'time_limit_seconds' => 'integer',
         ];

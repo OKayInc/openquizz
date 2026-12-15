@@ -67,6 +67,7 @@ final class CatalogueSnapshot
             'answer_type' => $version->answer_type,
             'question_category_id' => $category?->id,
             ...array_intersect_key($version->snapshot, array_flip(self::QUESTION_FIELDS)),
+            ...QuestionClassification::values($version),
         ]);
         $question->position = 1 + (int) $event->questions()->max('position');
         $question->catalogue_version_id = $version->id;

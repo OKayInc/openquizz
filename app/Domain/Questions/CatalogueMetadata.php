@@ -3,6 +3,7 @@
 namespace App\Domain\Questions;
 
 use App\Models\CatalogueVersion;
+use App\Models\TriviaQuestion;
 use App\Models\User;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -12,17 +13,18 @@ final class CatalogueMetadata
 {
     public const FIELDS = [
         'category', 'subcategory', 'tags', 'difficulty', 'language',
-        'audience', 'education_level', 'country', 'geographic_relevance',
+        'audience_tags', 'education_level', 'country', 'geographic_relevance',
         'source', 'supporting_references', 'licence', 'copyright', 'access',
         'recommended_correct_points', 'recommended_incorrect_penalty',
         'valid_from', 'valid_until', 'review_on',
     ];
 
-    public static function validate(User $actor, array $input, ?CatalogueVersion $previous = null): array
+    public static function validate(User $actor, array $input, CatalogueVersion|TriviaQuestion|null $previous = null): array
     {
         Validator::make($input, ['translation_of_id' => ['prohibited']], [
             'translation_of_id.prohibited' => 'Translation links are no longer supported. Reload the editor and save the question again.',
         ])->validate();
+        $classification = QuestionClassification::validate($input, $previous);
 
         $values = array_intersect_key($input, array_flip(self::FIELDS));
         foreach ($values as &$value) {
@@ -40,9 +42,6 @@ final class CatalogueMetadata
             'tags' => ['nullable', 'string', 'max:255'],
             'difficulty' => ['nullable', 'in:easy,medium,hard'],
             'language' => ['nullable', 'string', 'max:35', 'regex:/\A[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*\z/'],
-            'audience' => ['nullable', 'string', 'max:255'],
-            'education_level' => ['nullable', 'string', 'max:120'],
-            'country' => ['nullable', 'string', 'size:2', 'regex:/\A[a-zA-Z]{2}\z/'],
             'geographic_relevance' => ['nullable', 'string', 'max:255'],
             'source' => ['nullable', 'string', 'max:500'],
             'supporting_references' => ['nullable', 'string', 'max:10000'],
@@ -57,11 +56,10 @@ final class CatalogueMetadata
         ];
         $data = Validator::make($values, $rules, [
             'language.regex' => 'Use a language code such as en, fr, es or en-CA.',
-            'country.regex' => 'Use a two-letter country code such as CA.',
             'recommended_correct_points.required_with' => 'Supply both the suggested reward and penalty.',
             'recommended_incorrect_penalty.required_with' => 'Supply both the suggested reward and penalty.',
         ])->validate();
-        $data = array_replace(array_fill_keys(self::FIELDS, null), $data);
+        $data = array_replace(array_fill_keys(self::FIELDS, null), $data, $classification);
 
         if ($data['recommended_correct_points'] !== null
             && $data['recommended_incorrect_penalty'] <= $data['recommended_correct_points']) {
@@ -71,9 +69,6 @@ final class CatalogueMetadata
         }
         if ($data['valid_from'] !== null && $data['valid_until'] !== null && $data['valid_until'] < $data['valid_from']) {
             throw ValidationException::withMessages(['valid_until' => 'The end date must be on or after the start date.']);
-        }
-        if ($data['country'] !== null) {
-            $data['country'] = strtoupper($data['country']);
         }
         if ($data['language'] !== null) {
             $parts = explode('-', $data['language']);

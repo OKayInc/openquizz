@@ -29,7 +29,7 @@ final class ManageCatalogue
     {
         $media = $version->media()->orderBy('kind')->orderBy('id')->get()->map->getAttributes()->all();
         $attributes = $version->only([
-            ...CatalogueMetadata::FIELDS, 'id', 'catalogue_item_id', 'revision', 'status',
+            ...CatalogueMetadata::FIELDS, 'audience', 'id', 'catalogue_item_id', 'revision', 'status',
             'prompt', 'answer_type', 'snapshot', 'reviewed_by', 'reviewed_at', 'created_at', 'updated_at',
         ]);
 
@@ -247,7 +247,8 @@ final class ManageCatalogue
         $item = $this->createItem($actor, $key);
         $version = $item->versions()->make();
         foreach (CatalogueMetadata::FIELDS as $field) {
-            $version->{$field} = $source->getRawOriginal($field);
+            $version->{$field} = $field === 'audience_tags'
+                ? QuestionClassification::audienceTags($source) : $source->getRawOriginal($field);
         }
         $version->revision = 1;
         $version->status = 'private';

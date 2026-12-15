@@ -16,7 +16,7 @@ class CatalogueVersion extends Model
     protected function casts(): array
     {
         return [
-            'revision' => 'integer', 'snapshot' => 'array', 'reviewed_at' => 'immutable_datetime',
+            'revision' => 'integer', 'snapshot' => 'array', 'audience_tags' => 'array', 'reviewed_at' => 'immutable_datetime',
             'recommended_correct_points' => 'integer', 'recommended_incorrect_penalty' => 'integer',
             'valid_from' => 'immutable_date', 'valid_until' => 'immutable_date', 'review_on' => 'immutable_date',
         ];
