@@ -6,6 +6,7 @@ use App\Models\Concerns\HasUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 #[Hidden(['token_hash', 'submission_id'])]
 class CatalogueApiToken extends Model
@@ -35,6 +36,8 @@ class CatalogueApiToken extends Model
 
     public function isActive(): bool
     {
-        return $this->revoked_at === null && $this->expires_at?->isFuture();
+        return $this->revoked_at === null && $this->expires_at?->isFuture()
+            && ($this->oauth_grant_id === null || CatalogueOAuthGrant::query()->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())
+                ->find($this->oauth_grant_id)?->isActive() === true);
     }
 }

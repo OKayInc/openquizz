@@ -156,5 +156,35 @@ Migration status alone cannot confirm a successful recovery.
 
 ### Scheduling
 
-M3 has no scheduled gameplay jobs. Introduce scheduling only when a later
-milestone requires it.
+M6.2.4 adds optional scheduled catalogue generation. Run Laravel's scheduler
+once per minute as the site user, using the deployment's PHP binary and
+application path. For the OpenQuizz installation:
+
+```cron
+* * * * * cd /var/www/clients/client1/web19/web && /usr/bin/php85 artisan schedule:run >> /dev/null 2>&1
+```
+
+If ISPConfig already invokes `artisan schedule:run` for this site, keep the
+existing entry. Do not add a second invocation. `trivia:generate-due` runs every
+minute with a shared-cache leader/overlap lock; database row locks and a unique
+schedule-occurrence key also protect against competing runners. It queues at
+most 100 due schedules per invocation and never calls the AI provider itself.
+The existing Redis worker processes generation jobs.
+
+Schedules use elapsed-hour intervals, do not replay missed intervals, and skip
+overlapping batches. A revoked connection, lost account access, unavailable
+provider or unresolved previous generation pauses a schedule. Exhausted call
+allowances defer it to its next interval. Inspect **Catalogue → AI generation →
+Schedules** for the next due time and a safe explanation. Pausing a schedule
+stops future batches; cancel an already queued request separately.
+
+The provider timeout is 40 seconds and the generation job timeout is 55 seconds,
+within the standard 60-second worker / 90-second queue retry window. A provider
+call with an uncertain result is never repeated automatically. Check provider
+usage before explicitly creating a replacement request. A saved successful
+response can resume staging without another provider call.
+
+`trivia:doctor` checks the generation and OAuth schema; it does not perform a
+paid AI request, verify provider credentials remotely or prove that cron is
+running. `php85 artisan schedule:list` shows the registered task. Read the
+[M6.2.4 guide](M6.2.4.md) for provider setup, scopes, and recovery states.

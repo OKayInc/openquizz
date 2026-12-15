@@ -6,6 +6,7 @@ use App\Domain\Identity\AuditLog;
 use App\Domain\Questions\Providers\CatalogueProvider;
 use App\Domain\Questions\Providers\CatalogueProviderRegistry;
 use App\Domain\Questions\Providers\FileCatalogueProvider;
+use App\Domain\Questions\Providers\GenerationCatalogueProvider;
 use App\Models\CatalogueProviderSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,8 @@ final class CatalogueProviderSettings
                 'id' => $id, 'name' => $provider->name(), 'version' => $provider->version(),
                 'capabilities' => array_map(fn ($capability) => $capability->value, $provider->capabilities()),
                 'requires_enrichment' => $provider->requiresEnrichment(),
-                'enabled' => $setting?->enabled ?? true, 'config' => $config,
+                'enabled' => $setting?->enabled ?? ! ($provider instanceof GenerationCatalogueProvider), 'config' => $config,
+                'generation' => $provider instanceof GenerationCatalogueProvider,
                 'max_batch_size' => $config['max_batch_size'],
                 'extensions' => $provider instanceof FileCatalogueProvider ? $provider->extensions() : [],
             ];
@@ -83,7 +85,7 @@ final class CatalogueProviderSettings
         // createOrFirst handles two authors initializing the same built-in adapter.
         $setting = CatalogueProviderSetting::query()->firstOrCreate(
             ['provider_id' => $provider->id()],
-            ['enabled' => true, 'config' => $provider->defaultConfig()],
+            ['enabled' => ! ($provider instanceof GenerationCatalogueProvider), 'config' => $provider->defaultConfig()],
         );
         if ($lock) {
             $setting = CatalogueProviderSetting::query()->lockForUpdate()->findOrFail($setting->id);

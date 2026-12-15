@@ -145,6 +145,24 @@ class DoctorCommand extends Command
                 }
             }
         });
+        $check('M6.2.4 AI generation and MCP schema', function (): void {
+            $columns = [
+                'catalogue_ai_settings' => ['id', 'provider_id', 'api_key', 'model', 'max_output_tokens', 'daily_request_limit', 'author_daily_request_limit', 'max_active_requests'],
+                'catalogue_generations' => ['id', 'user_id', 'api_token_id', 'schedule_id', 'status', 'input', 'provider_snapshot', 'saved_response', 'import_batch_id', 'call_started_at'],
+                'catalogue_generation_calls' => ['id', 'generation_id', 'attempt', 'status', 'started_at'],
+                'catalogue_generation_schedules' => ['id', 'user_id', 'api_token_id', 'brief', 'active', 'next_run_at'],
+                'catalogue_oauth_clients' => ['id', 'secret_hash', 'redirect_uris', 'scopes', 'revoked_at'],
+                'catalogue_oauth_grants' => ['id', 'client_id', 'user_id', 'resource', 'scopes', 'expires_at', 'revoked_at'],
+                'catalogue_oauth_codes' => ['id', 'grant_id', 'secret_hash', 'code_challenge', 'used_at'],
+                'catalogue_oauth_refresh_tokens' => ['id', 'grant_id', 'secret_hash', 'scopes', 'expires_at', 'used_at'],
+                'catalogue_api_tokens' => ['oauth_grant_id', 'resource'],
+            ];
+            foreach ($columns as $table => $required) {
+                if (! Schema::hasColumns($table, $required)) {
+                    throw new RuntimeException('Missing AI generation or MCP migration.');
+                }
+            }
+        });
         $check('XLSX import support', function (): void {
             $setting = CatalogueProviderSetting::query()->where('provider_id', 'xlsx')->first();
             if ($setting !== null && ! $setting->enabled) {

@@ -3,7 +3,10 @@
 @section('content')
 <h1 class="h2 mb-4">Account settings</h1>
 @if (auth()->user()->hasVerifiedEmail())
-    <p class="mb-4"><a href="{{ route('account.api-tokens.index') }}" class="btn btn-outline-primary">Manage catalogue integrations</a></p>
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <a href="{{ route('account.api-tokens.index') }}" class="btn btn-outline-primary">Manage catalogue integrations</a>
+        <a href="{{ route('account.integrations.index') }}" class="btn btn-outline-primary">Manage connected apps</a>
+    </div>
 @endif
 <div class="row g-4">
     <div class="col-lg-6">

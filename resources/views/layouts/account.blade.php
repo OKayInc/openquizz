@@ -22,6 +22,7 @@
                 <a href="{{ route('account') }}">Account</a>
                 @if (auth()->user()->hasVerifiedEmail())
                     <a href="{{ route('account.api-tokens.index') }}">Integrations</a>
+                    <a href="{{ route('account.integrations.index') }}">Connected apps</a>
                 @endif
                 @can('access-system')
                     <a href="{{ route('system.users') }}">System</a>

@@ -6,6 +6,7 @@ use App\Domain\Identity\AuditLog;
 use App\Domain\Questions\Providers\CatalogueProvider;
 use App\Domain\Questions\Providers\CatalogueProviderRegistry;
 use App\Domain\Questions\Providers\FileCatalogueProvider;
+use App\Domain\Questions\Providers\GenerationCatalogueProvider;
 use App\Domain\Questions\Providers\RemoteCatalogueProvider;
 use App\Jobs\ProcessCatalogueImport;
 use App\Models\CatalogueImportBatch;
@@ -135,6 +136,42 @@ final class CatalogueImports
         unset($item);
 
         return $value;
+    }
+
+    /** Trusted generation adapters retain their own identity and can never bypass enrichment. */
+    public function stageGenerated(User $actor, string $providerId, array $rows, string $submissionKey, array $context = []): CatalogueImportBatch
+    {
+        $provider = $this->registry->get($providerId);
+        abort_unless($provider instanceof GenerationCatalogueProvider || $providerId === 'external_ai', 422);
+        abort_unless($provider->requiresEnrichment(), 422);
+        Validator::make(['questions' => $rows, 'submission_key' => $submissionKey], [
+            'questions' => ['required', 'array', 'list', 'min:1', 'max:1000'], 'questions.*' => ['required', 'array'],
+            'submission_key' => ['required', 'uuid'],
+        ])->validate();
+        $context = array_intersect_key($context, array_flip(['generation_id', 'model', 'provider_response_id', 'usage']));
+        $hash = CatalogueGenerations::requestHash([$providerId, $rows, $context]);
+
+        return DB::transaction(function () use ($actor, $provider, $rows, $submissionKey, $context, $hash): CatalogueImportBatch {
+            $actor = $this->freshActor($actor, true, true);
+            $setting = $this->settings->enabled($provider, true);
+            if ($existing = $this->replay($actor, $submissionKey, $hash)) {
+                return $existing;
+            }
+            if (count($rows) > $setting->config['max_batch_size']) {
+                throw ValidationException::withMessages(['questions' => 'The generated question count exceeds this provider’s batch limit.']);
+            }
+            $batch = $this->newBatch($actor, $provider, $submissionKey, $hash, count($rows));
+            $batch->status = 'running';
+            $batch->started_at = now();
+            $batch->save();
+            $this->stageRows($actor, $provider, $batch, $rows, $context);
+            $batch->status = 'complete';
+            $batch->completed_at = now();
+            $batch->save();
+            AuditLog::record('catalogue.generation.staged', $actor);
+
+            return $batch;
+        }, 3);
     }
 
     public function startRemote(User $actor, string $providerId, array $input): CatalogueImportBatch
@@ -394,7 +431,7 @@ final class CatalogueImports
         ]);
     }
 
-    private function stageRows(User $actor, CatalogueProvider $provider, CatalogueImportBatch $batch, array $rows): void
+    private function stageRows(User $actor, CatalogueProvider $provider, CatalogueImportBatch $batch, array $rows, array $context = []): void
     {
         if (count($rows) > $batch->requested_count - $batch->processed_count) {
             throw ValidationException::withMessages(['batch' => 'The source returned more rows than this import requested.']);
@@ -441,6 +478,7 @@ final class CatalogueImports
             $item->promotion_key = (string) Str::uuid7();
             $item->provenance = [
                 ...$provider->provenance($raw),
+                ...$context,
                 'provider_id' => $provider->id(), 'provider_version' => $batch->provider_version,
                 'source_hash' => $sourceHash, 'batch_id' => $batch->id, 'row' => $position,
                 'source_filename' => $batch->source_filename, 'source_checksum' => $batch->source_checksum,

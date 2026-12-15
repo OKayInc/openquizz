@@ -41,7 +41,7 @@ class FileProvidersTest extends TestCase
     public function test_registered_file_templates_round_trip_and_leave_unknown_classification_blank(): void
     {
         $providers = app(CatalogueProviderRegistry::class)->all();
-        $this->assertSame(['csv', 'json', 'xlsx', 'opentdb'], array_keys($providers));
+        $this->assertSame(['csv', 'json', 'xlsx', 'opentdb', 'openai', 'external_ai'], array_keys($providers));
         foreach ($providers as $provider) {
             if (! $provider instanceof FileCatalogueProvider) {
                 continue;

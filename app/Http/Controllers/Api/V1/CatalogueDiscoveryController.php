@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Questions\CatalogueAiSettings;
 use App\Domain\Questions\CatalogueMetadata;
 use App\Domain\Questions\CatalogueProviderSettings;
 use App\Domain\Questions\CatalogueReviews;
@@ -10,6 +11,7 @@ use App\Domain\Questions\QuestionClassificationOptions;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CatalogueApiResources;
 use App\Http\Support\CatalogueApiRequest;
+use App\Http\Support\CatalogueGenerationRequest;
 use App\Models\CatalogueVersion;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,6 +33,8 @@ final class CatalogueDiscoveryController extends Controller
                 'max_page_size' => 100, 'max_import_rows' => 1000,
                 'max_import_file_kib' => 2048, 'max_question_images' => 8,
                 'max_image_kib' => 2048, 'max_answer_options' => 8,
+                'max_generation_questions' => 10, 'max_generation_output_tokens' => 16000,
+                'max_generation_reference_characters' => 12000, 'max_generation_interval_hours' => 168,
             ],
             'classification' => [
                 'education_levels' => array_values(QuestionClassificationOptions::educationLevels()),
@@ -42,6 +46,15 @@ final class CatalogueDiscoveryController extends Controller
             'publication' => 'human_review',
             'ai_review' => 'awaiting_provider',
             'ai_review_checks' => CatalogueReviews::CHECKS,
+            'generation' => [
+                'input_fields' => ['provider_id', ...CatalogueGenerationRequest::BRIEF_FIELDS, 'submission_key'],
+                'read_scope' => 'generation:read', 'write_scope' => 'generation:write',
+                'result' => 'private_pending_ai_imports', 'graphics' => 'suggestions_only',
+                'references' => 'supplied_text_only', 'schedule_intervals' => 'elapsed_hours',
+                'provider_calls_window_hours' => 24,
+                'external' => ['provider_id' => 'external_ai', 'scope' => 'imports:write',
+                    'endpoint' => route('api.v1.generations.external')],
+            ],
         ]]);
     }
 
@@ -57,10 +70,11 @@ final class CatalogueDiscoveryController extends Controller
         ]]);
     }
 
-    public function providers(Request $request, CatalogueProviderSettings $settings): JsonResponse
+    public function providers(Request $request, CatalogueProviderSettings $settings, CatalogueAiSettings $aiSettings): JsonResponse
     {
         CatalogueApiRequest::input($request, []);
         $providers = $settings->descriptors($request->user());
+        $generationSettings = $aiSettings->descriptors($request->user());
 
         return response()->json(['data' => array_values(array_map(fn (array $provider): array => [
             'id' => $provider['id'], 'name' => $provider['name'], 'version' => $provider['version'],
@@ -68,6 +82,12 @@ final class CatalogueDiscoveryController extends Controller
             'requires_enrichment' => $provider['requires_enrichment'],
             'extensions' => $provider['extensions'], 'max_batch_size' => $provider['max_batch_size'],
             'max_file_kib' => $provider['config']['max_file_kib'] ?? null,
+            'generation' => $provider['generation'],
+            'generation_settings' => isset($generationSettings[$provider['id']])
+                ? array_intersect_key($generationSettings[$provider['id']], array_flip([
+                    'configured', 'model', 'max_output_tokens', 'daily_request_limit',
+                    'author_daily_request_limit', 'max_active_requests',
+                ])) : null,
         ], $providers))]);
     }
 
@@ -83,7 +103,7 @@ final class CatalogueDiscoveryController extends Controller
             $query->whereLike('category', '%'.$filters['q'].'%');
         }
         $page = $query->select('category')->groupBy('category')->orderBy('category')
-            ->paginate((int) ($filters['per_page'] ?? 20))->appends($filters);
+            ->paginate((int) ($filters['per_page'] ?? 20), ['*'], 'page', (int) ($filters['page'] ?? 1))->appends($filters);
 
         return CatalogueApiResources::page($page, function (CatalogueVersion $entry) use ($request): array {
             // Bound nested choices too: a large category must not make discovery unbounded.
