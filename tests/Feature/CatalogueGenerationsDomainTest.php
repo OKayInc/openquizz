@@ -19,7 +19,9 @@ use App\Models\CatalogueGenerationSchedule;
 use App\Models\CatalogueImportBatch;
 use App\Models\CatalogueProviderSetting;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +29,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use PDOException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -447,6 +450,82 @@ class CatalogueGenerationsDomainTest extends TestCase
         $this->assertSame(0, $service->dispatchDue());
         $this->assertFalse($schedule->fresh()->active);
         Http::assertNothingSent();
+    }
+
+    public function test_schedule_preflight_retries_a_database_conflict_without_pausing(): void
+    {
+        $this->assertScheduleRetriesConcurrency('preflight');
+    }
+
+    public function test_schedule_admission_retries_a_database_conflict_without_duplicate_work(): void
+    {
+        $this->assertScheduleRetriesConcurrency('admission');
+    }
+
+    private function assertScheduleRetriesConcurrency(string $phase): void
+    {
+        $this->configure();
+        $schedule = $this->schedule([], $this->token());
+        $this->travel(25)->hours();
+        $connection = DB::connection();
+        $this->assertSame(1, $connection->transactionLevel());
+        // Exercise the production outer retry boundary rather than RefreshDatabase's wrapper.
+        // Committed fixture rows require fresh migrations for the next test, even if this one fails.
+        RefreshDatabaseState::$migrated = false;
+        $connection->commit();
+        $events = $connection->getEventDispatcher();
+        $this->assertNotNull($events);
+        $connection->setEventDispatcher(clone $events);
+        $injected = false;
+        $attempts = 0;
+        $observing = true;
+        try {
+            $connection->listen(function (QueryExecuted $query) use ($phase, $schedule, &$injected, &$attempts, &$observing): void {
+                if (! $observing) {
+                    return;
+                }
+                $sql = strtolower($query->sql);
+                $level = $query->connection->transactionLevel();
+                if ($level === 1 && str_starts_with($sql, 'select') && str_contains($sql, 'catalogue_generation_schedules')
+                    && in_array($schedule->id, $query->bindings, true)) {
+                    $attempts++;
+                }
+                $preflight = $level === 1 && str_starts_with($sql, 'select') && str_contains($sql, 'catalogue_api_tokens');
+                $admission = $level === 2 && str_starts_with($sql, 'insert') && str_contains($sql, 'catalogue_generations');
+                if (! $injected && ($phase === 'preflight' ? $preflight : $admission)) {
+                    $injected = true;
+                    // Admission fails after the INSERT, proving the retried transaction removes it.
+                    throw new PDOException('Record has changed since last read in table', 1020);
+                }
+            });
+            $service = app(CatalogueGenerationSchedules::class);
+            $queued = $service->dispatchDue();
+            $observing = false;
+            $this->assertTrue($injected, 'The selected schedule phase must encounter the injected conflict.');
+            $this->assertSame(2, $attempts, 'The entire schedule transaction must retry once.');
+            $this->assertSame(1, $queued);
+            $this->assertDatabaseCount('catalogue_generations', 1);
+            $generation = CatalogueGeneration::sole();
+            $schedule->refresh();
+            $this->assertTrue($schedule->active);
+            $this->assertNull($schedule->error_message);
+            $this->assertTrue($schedule->next_run_at->isFuture());
+            $this->assertSame($generation->id, $schedule->last_generation_id);
+            $this->assertSame($schedule->id, $generation->schedule_id);
+            $this->assertSame('queued', $generation->status);
+            $this->assertSame('schedule_api', $generation->origin);
+            $this->assertSame(0, $service->dispatchDue());
+            Queue::assertPushed(ProcessCatalogueGeneration::class, 1);
+            $this->assertDatabaseCount('catalogue_generation_calls', 0);
+            Http::assertNothingSent();
+        } finally {
+            $observing = false;
+            $connection->setEventDispatcher($events);
+            while ($connection->transactionLevel() > 0) {
+                $connection->rollBack();
+            }
+            RefreshDatabaseState::$migrated = false;
+        }
     }
 
     public function test_scheduler_command_only_queues_work_and_purge_cleans_generation_dependencies(): void

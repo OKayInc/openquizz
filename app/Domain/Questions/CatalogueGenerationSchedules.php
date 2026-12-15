@@ -7,6 +7,7 @@ use App\Models\CatalogueApiToken;
 use App\Models\CatalogueGeneration;
 use App\Models\CatalogueGenerationSchedule;
 use App\Models\User;
+use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -147,7 +148,10 @@ final class CatalogueGenerationSchedules
                     $token = $schedule->api_token_id === null ? null : CatalogueApiToken::find($schedule->api_token_id);
                     abort_if($schedule->origin === 'api' && $token === null, 403);
                     $this->generations->credential($actor, $token, 'generation:write', true);
-                } catch (Throwable) {
+                } catch (Throwable $error) {
+                    if (app(ConcurrencyErrorDetector::class)->causedByConcurrencyError($error)) {
+                        throw $error;
+                    }
                     $this->pause($schedule, 'Schedule paused because account or integration access changed. Restore access and explicitly enable it again.');
 
                     return 0;
@@ -180,7 +184,12 @@ final class CatalogueGenerationSchedules
                     }
 
                     return 0;
-                } catch (Throwable) {
+                } catch (Throwable $error) {
+                    // A nested transaction cannot recover a snapshot conflict itself.
+                    // Let the outer boundary retry before saving any schedule state.
+                    if (app(ConcurrencyErrorDetector::class)->causedByConcurrencyError($error)) {
+                        throw $error;
+                    }
                     $this->pause($schedule, 'Schedule paused before queuing a batch. Check account access and provider settings before enabling it again.');
 
                     return 0;

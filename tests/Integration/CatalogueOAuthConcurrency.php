@@ -42,18 +42,23 @@ trait CatalogueOAuthConcurrency
                 'catalogue_oauth_clients' => $registered['client']->id,
             };
             DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-            DB::beginTransaction();
-            try {
-                $this->assertNull(DB::table($table)->where('id', $id)->value('revoked_at'));
-                // A second committed connection changes authority after the first read view was established.
-                $other->table($table)->where('id', $id)->update(['revoked_at' => now(), 'updated_at' => now()]);
-                $this->assertNull(DB::table($table)->where('id', $id)->value('revoked_at'), 'The fixture must actually retain its old RR snapshot.');
+            $attempt = 0;
+            // MariaDB 11.8 snapshot isolation can reject a locking read with error 1020.
+            // Match the bounded outer transaction retries used by mutations and generation work.
+            DB::transaction(function () use ($other, $table, $id, $token, &$attempt): void {
+                if (++$attempt === 1) {
+                    $this->assertNull(DB::table($table)->where('id', $id)->value('revoked_at'));
+                    // Commit once on another connection, outside the transaction's retried write set.
+                    $other->table($table)->where('id', $id)->update(['revoked_at' => now(), 'updated_at' => now()]);
+                    $this->assertNull(DB::table($table)->where('id', $id)->value('revoked_at'), 'The fixture must actually retain its old RR snapshot.');
+                } else {
+                    $this->assertNotNull(DB::table($table)->where('id', $id)->value('revoked_at'), 'A transaction retry must get a fresh snapshot.');
+                }
+
                 $this->assertFalse(app(CatalogueApiTokens::class)->permitsWork($token, 'generation:write'), $table);
                 // Rotated access tokens may continue accepted schedules; revoked grants or clients may not.
                 $this->assertSame($table === 'catalogue_api_tokens', app(CatalogueApiTokens::class)->permitsContinuedWork($token, 'generation:write'), $table);
-            } finally {
-                DB::rollBack();
-            }
+            }, 3);
         }
         DB::purge('oauth_revoke');
     }

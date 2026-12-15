@@ -474,8 +474,8 @@ class MariaDbConcurrencyTest extends TestCase
             foreach ($workers as $worker) {
                 $this->assertWorkerBlocked($worker, 'provider-setting', 'SNAPSHOT_READY');
             }
-            // Both authors have already established a REPEATABLE READ snapshot.
-            // Serializing their subsequent writes must still count fresh reservations.
+            // Both production start() transactions took a REPEATABLE READ snapshot.
+            // A current-read conflict must retry that whole boundary, then see the winner.
             $holder->commit();
             foreach ($workers as $worker) {
                 $worker->wait();
@@ -577,15 +577,23 @@ if ($argv[1] === 'import-file') {
     \Illuminate\Support\Facades\Queue::fake();
     \Illuminate\Support\Facades\Http::preventStrayRequests();
     \Illuminate\Support\Facades\DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-    try {
-        $input = json_decode($argv[4], true, 32, JSON_THROW_ON_ERROR);
-        \Illuminate\Support\Facades\DB::transaction(function () use ($user, $input): void {
-            \Illuminate\Support\Facades\DB::table('catalogue_generations')->count();
+    $snapshotAnnounced = false;
+    \Illuminate\Support\Facades\DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) use (&$snapshotAnnounced): void {
+        $sql = strtolower($query->sql);
+        if (! $snapshotAnnounced && $query->connection->transactionLevel() === 1
+            && str_starts_with($sql, 'select ') && str_contains($sql, '`catalogue_generations`')
+            && ! str_contains($sql, 'for update')) {
+            // Observe the real admission read without adding a test-owned transaction.
+            // MariaDB 11.8 snapshot conflicts must reach start()'s outer retry loop.
+            $snapshotAnnounced = true;
             fwrite(STDOUT, "SNAPSHOT_READY\n");
             fflush(STDOUT);
-            $generation = app(\App\Domain\Questions\CatalogueGenerations::class)->start($user, $input);
-            fwrite(STDOUT, 'GENERATION '.$generation->id."\n");
-        });
+        }
+    });
+    try {
+        $input = json_decode($argv[4], true, 32, JSON_THROW_ON_ERROR);
+        $generation = app(\App\Domain\Questions\CatalogueGenerations::class)->start($user, $input);
+        fwrite(STDOUT, 'GENERATION '.$generation->id."\n");
     } catch (\Illuminate\Validation\ValidationException $exception) {
         if (! $exception->validator->errors()->has('generation')) {
             throw $exception;
