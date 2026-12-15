@@ -3,6 +3,13 @@
 A self-hosted, open-source trivia system built with Laravel, Blade, Bootstrap 5,
 ordinary JavaScript, Redis, and Laravel Echo/Reverb. MIT licensed.
 
+**M6.2.3 — Authenticated catalogue API.** Named, scoped integration credentials
+give trusted clients access to private question/revision creation, protected
+graphics, staged imports, duplicate checks and authorized statistics. AI-review
+requests are recorded as awaiting a provider; AI processing remains a later
+milestone. See the [API and upgrade guide](docs/M6.2.3.md) and
+[OpenAPI contract](docs/openapi/catalogue-v1.json).
+
 **M6.2.2 — Catalogue providers and staged imports.** Import CSV, JSON and modern
 Excel files, or retrieve questions through the Open Trivia DB provider. Inspect
 validation and duplicate results before saving file-imported questions privately.

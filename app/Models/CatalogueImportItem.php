@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Hidden(['raw_payload', 'candidate', 'validation_errors', 'enrichment', 'promotion_key', 'canonical_key'])]
+#[Hidden(['raw_payload', 'candidate', 'validation_errors', 'enrichment', 'promotion_key', 'canonical_key', 'text_fingerprint'])]
 class CatalogueImportItem extends Model
 {
     use HasUuidPrimaryKey;

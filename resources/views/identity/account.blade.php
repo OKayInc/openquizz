@@ -2,6 +2,9 @@
 @section('title', 'Account settings')
 @section('content')
 <h1 class="h2 mb-4">Account settings</h1>
+@if (auth()->user()->hasVerifiedEmail())
+    <p class="mb-4"><a href="{{ route('account.api-tokens.index') }}" class="btn btn-outline-primary">Manage catalogue integrations</a></p>
+@endif
 <div class="row g-4">
     <div class="col-lg-6">
         <div class="module-card h-100">

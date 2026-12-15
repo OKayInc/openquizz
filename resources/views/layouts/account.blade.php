@@ -20,6 +20,9 @@
             @auth
                 <a href="{{ route('dashboard') }}">Dashboard</a>
                 <a href="{{ route('account') }}">Account</a>
+                @if (auth()->user()->hasVerifiedEmail())
+                    <a href="{{ route('account.api-tokens.index') }}">Integrations</a>
+                @endif
                 @can('access-system')
                     <a href="{{ route('system.users') }}">System</a>
                 @endcan
