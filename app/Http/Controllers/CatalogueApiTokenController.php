@@ -9,6 +9,7 @@ use App\Models\CatalogueApiToken;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 final class CatalogueApiTokenController extends Controller
@@ -18,7 +19,7 @@ final class CatalogueApiTokenController extends Controller
         $actor = $request->user()->fresh();
 
         return response()->view('identity.api-tokens', [
-            'tokens' => CatalogueApiToken::query()->where('user_id', $actor->id)->latest()->paginate(20, ['*'], 'credentials_page'),
+            'tokens' => CatalogueApiToken::query()->where('user_id', $actor->id)->when(Schema::hasColumn('catalogue_api_tokens', 'oauth_grant_id'), fn ($query) => $query->whereNull('oauth_grant_id'))->latest()->paginate(20, ['*'], 'credentials_page'),
             'activities' => CatalogueApiActivity::query()->where('user_id', $actor->id)->with('token')
                 ->latest('created_at')->paginate(25, ['*'], 'activity_page'),
             'canIssue' => QuestionCatalogue::canBrowse($actor),

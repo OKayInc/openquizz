@@ -26,7 +26,7 @@ final class AuthenticateCatalogueApi
         if (! is_string($authorization) || ! preg_match('/\ABearer (oqcat_[0-9a-f-]{36}_[0-9a-f]{64})\z/', $authorization, $matches)) {
             $this->unauthenticated();
         }
-        $token = $this->tokens->authenticate($matches[1]);
+        $token = $this->tokens->authenticate($matches[1], $request->attributes->get('catalogue_oauth_resource'));
         if ($token === null) {
             $this->unauthenticated();
         }

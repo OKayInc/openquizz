@@ -3,9 +3,9 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "OpenQuizz catalogue integration API",
-    "version": "1.0.0",
-    "summary": "M6.2.3 scoped integration API for private catalogue authoring, imports, statistics and review requests.",
-    "description": "Obtain a scoped credential in the signed-in /account/api-tokens page. Send Authorization: Bearer <credential>; session cookies, URL/query credentials, and token body fields do not authenticate this API. Credentials are shown once, stored as hashes, individually expiring and revocable. Every call requires a currently verified user with catalogue authority and is forbidden while that user competes in a live or paused event. Every JSON or media response is private/no-store and carries X-Request-Id. The API uses strict documented top-level fields, scoped output projections and per-token/owner/IP rate limits. Typical defaults are 60 requests/minute per token, 120 per owner and 300 per IP; deployment configuration and individual token limits apply. Question and import writes preserve existing domain validation and remain private. Human publication review and future AI enrichment remain separate workflows. AI review requests are durable intent records only in this milestone. No endpoint administers providers, issues credentials, approves publication, or accepts externally asserted AI review results."
+    "version": "1.1.0",
+    "summary": "M6.2.4 scoped integration API for private catalogue authoring, imports, queued AI generation and schedules.",
+    "description": "Obtain a scoped credential in the signed-in /account/api-tokens page. Send Authorization: Bearer <credential>; session cookies, URL/query credentials, and token body fields do not authenticate this REST API. Credentials are shown once, stored as hashes, individually expiring and revocable. Every call requires a currently verified user with catalogue authority and is forbidden while that user competes in a live or paused event. Every JSON or media response is private/no-store and carries X-Request-Id. The API uses strict documented top-level fields, scoped output projections and per-token/owner/IP rate limits. Typical defaults are 60 requests/minute per token, 120 per owner and 300 per IP; deployment configuration and individual token limits apply. Question and import writes preserve domain validation and remain private. Native AI generation is queued, uses an owner-configured paid provider account, and requires the explicit generation:write scope. Generated and external AI submissions remain pending_ai for the later validation/enrichment and human-acceptance workflow. Graphics requests are suggestions only. API review requests remain durable intent records. Provider secrets, model configuration, publication approval and asserted AI review results cannot be supplied through these endpoints. ChatGPT/MCP authorization is a separate OAuth flow with tokens bound to the /mcp/catalogue resource; those tokens do not authenticate this REST surface."
   },
   "servers": [
     {
@@ -36,6 +36,12 @@
     },
     {
       "name": "Reviews"
+    },
+    {
+      "name": "Generation"
+    },
+    {
+      "name": "Generation schedules"
     }
   ],
   "paths": {
@@ -187,7 +193,7 @@
         "tags": [
           "Discovery"
         ],
-        "description": "Read-only discovery for any valid credential. Descriptors include disabled providers so clients can explain availability. Provider configuration and enablement remain owner-only web operations.",
+        "description": "Discover installed adapters and safe configured limits, including native AI model readiness, output-token budgets and rolling provider-call limits. Provider keys, endpoints and arbitrary configuration are never returned. Native AI generation is disabled until configured and explicitly enabled by a system owner.",
         "security": [
           {
             "CatalogueBearer": []
@@ -2514,6 +2520,1286 @@
           }
         ]
       }
+    },
+    "/generations": {
+      "get": {
+        "operationId": "listCatalogueGenerations",
+        "summary": "List owned generation receipts",
+        "tags": [
+          "Generation"
+        ],
+        "description": "Lists only the credential owner's generation progress. Private briefs, source references and generated answers are omitted. Another system owner does not gain access.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "generation:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/GenerationReceipt"
+                      },
+                      "maxItems": 100
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMeta"
+                    },
+                    "links": {
+                      "$ref": "#/components/schemas/PageLinks"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "meta",
+                    "links"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "name": "provider_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,49}$"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/GenerationStatus"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "startCatalogueGeneration",
+        "summary": "Queue native AI question generation",
+        "tags": [
+          "Generation"
+        ],
+        "description": "Records a bounded paid-generation request before dispatching it to the queue. No provider HTTP runs in this request. A system owner must configure an allowed model and encrypted provider credential. Limits apply to output tokens, batch size, concurrent work and provider calls in the past 24 hours. Matching retries return the original request without new paid work; a changed payload with the same key returns 409. Output is privately staged as pending_ai; graphics are text suggestions only. An unknown provider outcome never automatically repeats the call.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "generation:write"
+        ],
+        "responses": {
+          "202": {
+            "description": "New generation queued.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                },
+                "description": "Resource URL. Reading it requires the appropriate read scope."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GenerationReceipt"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                },
+                "example": {
+                  "data": {
+                    "id": "01939f7c-54d0-70a2-a344-1bfe8b6d49f1",
+                    "provider_id": "openai",
+                    "model": "gpt-6.1-terra",
+                    "status": "queued",
+                    "amount": 2,
+                    "max_output_tokens": 4096,
+                    "attempts": 0,
+                    "usage": null,
+                    "import_batch_id": null,
+                    "error": null,
+                    "links": {
+                      "self": "/api/v1/generations/01939f7c-54d0-70a2-a344-1bfe8b6d49f1"
+                    },
+                    "next_attempt_at": null,
+                    "started_at": null,
+                    "completed_at": null,
+                    "created_at": "2026-12-14T16:00:00+00:00",
+                    "updated_at": "2026-12-14T16:00:00+00:00"
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Idempotent replay of an existing generation.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                },
+                "description": "Resource URL. Reading it requires the appropriate read scope."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GenerationReceipt"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationStartRequest"
+              },
+              "example": {
+                "provider_id": "openai",
+                "topic": "Canadian geography for families",
+                "amount": 2,
+                "answer_types": [
+                  "multiple_choice",
+                  "text"
+                ],
+                "category": "Geography",
+                "subcategory": null,
+                "language": "en-CA",
+                "difficulty": "easy",
+                "education_level": "Grade 6",
+                "country": "CA",
+                "audience_tags": [
+                  "Families"
+                ],
+                "geographic_relevance": "Canada",
+                "reference_text": null,
+                "graphics": "suggest",
+                "max_output_tokens": 4096
+              }
+            }
+          }
+        }
+      }
+    },
+    "/generations/external": {
+      "post": {
+        "operationId": "submitExternalAiQuestions",
+        "summary": "Stage externally generated AI drafts",
+        "tags": [
+          "Generation"
+        ],
+        "description": "Accepts drafts from ChatGPT or another external assistant through the fixed external_ai adapter. Native provider generation and billing are not invoked. Original rows, provenance and validation results are staged privately. Every eligible row requires later AI review; claimed licences and approval flags cannot confer rights or clear the gate. This write receipt contains no source rows or answers. Use imports:read to inspect staged items.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "imports:write"
+        ],
+        "responses": {
+          "201": {
+            "description": "External AI drafts staged privately.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                },
+                "description": "Resource URL. Reading it requires the appropriate read scope."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ImportBatch"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Idempotent replay of the original staging batch.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                },
+                "description": "Resource URL. Reading it requires the appropriate read scope."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ImportBatch"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalAiSubmission"
+              },
+              "example": {
+                "questions": [
+                  {
+                    "prompt": "How many sides does a triangle have?",
+                    "answer_type": "number",
+                    "exact_answer": "3"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/generations/{generation}": {
+      "get": {
+        "operationId": "getCatalogueGeneration",
+        "summary": "Read an owned generation and private brief",
+        "tags": [
+          "Generation"
+        ],
+        "description": "Returns the owner's generation receipt and supplied brief. Saved provider responses and generated answers are never included. Follow the import batch with imports:read for staged question data.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "generation:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GenerationDetail"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                },
+                "example": {
+                  "data": {
+                    "id": "01939f7c-54d0-70a2-a344-1bfe8b6d49f1",
+                    "provider_id": "openai",
+                    "model": "gpt-6.1-terra",
+                    "status": "queued",
+                    "amount": 2,
+                    "max_output_tokens": 4096,
+                    "attempts": 0,
+                    "usage": null,
+                    "import_batch_id": null,
+                    "error": null,
+                    "links": {
+                      "self": "/api/v1/generations/01939f7c-54d0-70a2-a344-1bfe8b6d49f1"
+                    },
+                    "next_attempt_at": null,
+                    "started_at": null,
+                    "completed_at": null,
+                    "created_at": "2026-12-14T16:00:00+00:00",
+                    "updated_at": "2026-12-14T16:00:00+00:00",
+                    "input": {
+                      "topic": "Canadian geography for families",
+                      "amount": 2,
+                      "answer_types": [
+                        "multiple_choice",
+                        "text"
+                      ],
+                      "category": "Geography",
+                      "subcategory": null,
+                      "language": "en-CA",
+                      "difficulty": "easy",
+                      "education_level": "Grade 6",
+                      "country": "CA",
+                      "audience_tags": [
+                        "Families"
+                      ],
+                      "geographic_relevance": "Canada",
+                      "reference_text": null,
+                      "graphics": "suggest",
+                      "max_output_tokens": 4096
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/generations/{generation}/resume": {
+      "post": {
+        "operationId": "resumeCatalogueGeneration",
+        "summary": "Resume paused work or recover stale queue delivery",
+        "tags": [
+          "Generation"
+        ],
+        "description": "Paused work is reauthorized under current account, credential and provider limits. Active work whose delivery has not advanced for at least two minutes can be requeued once its retry delay is due; fresh active or complete work returns its current receipt. Saved provider results are reused without another call, and an existing in-flight call marker prevents duplicate billing. Cancelled, failed and outcome_unknown requests return 409. No new Idempotency-Key is needed because the existing request identifies the work.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "generation:write"
+        ],
+        "responses": {
+          "202": {
+            "description": "Eligible work resumed or already active.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                },
+                "description": "Resource URL. Reading it requires the appropriate read scope."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GenerationReceipt"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyBody"
+              },
+              "example": {}
+            }
+          }
+        }
+      }
+    },
+    "/generations/{generation}/cancel": {
+      "post": {
+        "operationId": "cancelCatalogueGeneration",
+        "summary": "Cancel queued, waiting or paused generation",
+        "tags": [
+          "Generation"
+        ],
+        "description": "Cancels eligible remaining work and returns a safe receipt. Repeated cancellation is idempotent. Running, staging, complete, failed and outcome_unknown work returns 409; a provider call already in progress may incur usage.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "generation:write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GenerationReceipt"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyBody"
+              },
+              "example": {}
+            }
+          }
+        }
+      }
+    },
+    "/generation-schedules": {
+      "get": {
+        "operationId": "listCatalogueGenerationSchedules",
+        "summary": "List owned generation schedules",
+        "tags": [
+          "Generation schedules"
+        ],
+        "description": "Private schedule receipts only. Briefs and reference material require the detail endpoint.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "generation:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/GenerationScheduleReceipt"
+                      },
+                      "maxItems": 100
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMeta"
+                    },
+                    "links": {
+                      "$ref": "#/components/schemas/PageLinks"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "meta",
+                    "links"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createCatalogueGenerationSchedule",
+        "summary": "Create a bounded recurring generation schedule",
+        "tags": [
+          "Generation schedules"
+        ],
+        "description": "Saves an immutable provider and brief with an interval of 1–168 elapsed hours. Schedules default to paused; enabling sets the first due time one interval in the future. Each run checks current access, provider limits and previous work before queuing a new generation. Missed ticks coalesce instead of creating a catch-up burst. The installation must run the Laravel scheduler. At most 50 schedules and 10 enabled schedules are allowed per author. Requests and mutations return only safe schedule metadata.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "generation:write"
+        ],
+        "responses": {
+          "201": {
+            "description": "Schedule created.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                },
+                "description": "Resource URL. Reading it requires the appropriate read scope."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GenerationScheduleReceipt"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                },
+                "example": {
+                  "data": {
+                    "id": "01939f7c-54d0-70a2-a344-1bfe8b6d49f2",
+                    "name": "Weekly geography",
+                    "provider_id": "openai",
+                    "active": false,
+                    "interval_hours": 168,
+                    "last_generation_id": null,
+                    "error": null,
+                    "links": {
+                      "self": "/api/v1/generation-schedules/01939f7c-54d0-70a2-a344-1bfe8b6d49f2"
+                    },
+                    "next_run_at": null,
+                    "created_at": "2026-12-14T16:00:00+00:00",
+                    "updated_at": "2026-12-14T16:00:00+00:00"
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Idempotent replay of the original schedule.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                },
+                "description": "Resource URL. Reading it requires the appropriate read scope."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GenerationScheduleReceipt"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationScheduleCreate"
+              },
+              "example": {
+                "name": "Weekly geography",
+                "provider_id": "openai",
+                "interval_hours": 168,
+                "active": false,
+                "brief": {
+                  "topic": "Canadian geography for families",
+                  "amount": 2,
+                  "answer_types": [
+                    "multiple_choice",
+                    "text"
+                  ],
+                  "category": "Geography",
+                  "subcategory": null,
+                  "language": "en-CA",
+                  "difficulty": "easy",
+                  "education_level": "Grade 6",
+                  "country": "CA",
+                  "audience_tags": [
+                    "Families"
+                  ],
+                  "geographic_relevance": "Canada",
+                  "reference_text": null,
+                  "graphics": "suggest",
+                  "max_output_tokens": 4096
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/generation-schedules/{schedule}": {
+      "get": {
+        "operationId": "getCatalogueGenerationSchedule",
+        "summary": "Read an owned schedule and private brief",
+        "tags": [
+          "Generation schedules"
+        ],
+        "description": "Only the owning author can read a schedule and its private brief, including when the caller is a system owner.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "generation:read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GenerationScheduleDetail"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                },
+                "example": {
+                  "data": {
+                    "id": "01939f7c-54d0-70a2-a344-1bfe8b6d49f2",
+                    "name": "Weekly geography",
+                    "provider_id": "openai",
+                    "active": false,
+                    "interval_hours": 168,
+                    "last_generation_id": null,
+                    "error": null,
+                    "links": {
+                      "self": "/api/v1/generation-schedules/01939f7c-54d0-70a2-a344-1bfe8b6d49f2"
+                    },
+                    "next_run_at": null,
+                    "created_at": "2026-12-14T16:00:00+00:00",
+                    "updated_at": "2026-12-14T16:00:00+00:00",
+                    "brief": {
+                      "topic": "Canadian geography for families",
+                      "amount": 2,
+                      "answer_types": [
+                        "multiple_choice",
+                        "text"
+                      ],
+                      "category": "Geography",
+                      "subcategory": null,
+                      "language": "en-CA",
+                      "difficulty": "easy",
+                      "education_level": "Grade 6",
+                      "country": "CA",
+                      "audience_tags": [
+                        "Families"
+                      ],
+                      "geographic_relevance": "Canada",
+                      "reference_text": null,
+                      "graphics": "suggest",
+                      "max_output_tokens": 4096
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "name": "schedule",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "updateCatalogueGenerationSchedule",
+        "summary": "Rename, pause, enable or change an interval",
+        "tags": [
+          "Generation schedules"
+        ],
+        "description": "Accepts only name, interval_hours and active. Create a new schedule to change its provider or brief. Pausing clears its next due time. Enabling or changing its interval schedules the next run one interval ahead. An explicit edit reauthorizes future work using the current caller credential. Already dispatched work is managed through its generation receipt. Explicitly re-enabling an inactive schedule after a failed or outcome_unknown result authorizes a new batch at the next interval; check provider usage first. Previous generation history is retained. A previous paused request must be resumed or cancelled before enabling again.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "generation:write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GenerationScheduleReceipt"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "413": {
+            "$ref": "#/components/responses/413"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "name": "schedule",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationScheduleUpdate"
+              },
+              "example": {
+                "active": false
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2522,7 +3808,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "oqcat_<UUIDv7>_<64 hexadecimal characters>",
-        "description": "OpenQuizz scoped opaque credential. This is not an OAuth flow. Each operation documents required scopes in x-required-scopes; all listed scopes are required."
+        "description": "OpenQuizz scoped opaque personal API credential. Each operation documents required scopes in x-required-scopes; all listed scopes are required. ChatGPT/MCP uses a separate OAuth flow with a resource-bound token that cannot be used on these REST routes."
       }
     },
     "parameters": {
@@ -2534,7 +3820,7 @@
           "type": "string",
           "format": "uuid"
         },
-        "description": "New UUID for a new operation; retry the same payload with the same UUID. Stored question/import/review commands replay within the same owner and command family; changed content conflicts with 409. The submit-for-review transition is naturally idempotent while pending."
+        "description": "New UUID for a new operation; retry the same payload with the same UUID. Stored question/import/review/generation/schedule commands replay within the same owner and command family; changed content conflicts with 409. The submit-for-review transition is naturally idempotent while pending. A matching submission_key may be supplied in the body, but does not replace this required header."
       },
       "Page": {
         "name": "page",
@@ -2958,10 +4244,12 @@
                 "imports:read",
                 "imports:write",
                 "statistics:read",
-                "reviews:request"
+                "reviews:request",
+                "generation:read",
+                "generation:write"
               ]
             },
-            "maxItems": 6,
+            "maxItems": 8,
             "minItems": 1
           },
           "question_fields": {
@@ -2990,6 +4278,18 @@
               },
               "max_answer_options": {
                 "const": 8
+              },
+              "max_generation_questions": {
+                "const": 10
+              },
+              "max_generation_output_tokens": {
+                "const": 16000
+              },
+              "max_generation_reference_characters": {
+                "const": 12000
+              },
+              "max_generation_interval_hours": {
+                "const": 168
               }
             },
             "additionalProperties": false,
@@ -2999,7 +4299,11 @@
               "max_import_file_kib",
               "max_question_images",
               "max_image_kib",
-              "max_answer_options"
+              "max_answer_options",
+              "max_generation_questions",
+              "max_generation_output_tokens",
+              "max_generation_reference_characters",
+              "max_generation_interval_hours"
             ]
           },
           "classification": {
@@ -3059,6 +4363,72 @@
             },
             "maxItems": 7,
             "minItems": 7
+          },
+          "generation": {
+            "type": "object",
+            "properties": {
+              "input_fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documented generation-start fields; unknown fields are rejected."
+              },
+              "read_scope": {
+                "const": "generation:read"
+              },
+              "write_scope": {
+                "const": "generation:write"
+              },
+              "result": {
+                "const": "private_pending_ai_imports"
+              },
+              "graphics": {
+                "const": "suggestions_only"
+              },
+              "references": {
+                "const": "supplied_text_only"
+              },
+              "schedule_intervals": {
+                "const": "elapsed_hours"
+              },
+              "provider_calls_window_hours": {
+                "const": 24
+              },
+              "external": {
+                "type": "object",
+                "properties": {
+                  "provider_id": {
+                    "const": "external_ai"
+                  },
+                  "scope": {
+                    "const": "imports:write"
+                  },
+                  "endpoint": {
+                    "type": "string",
+                    "format": "uri-reference"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "provider_id",
+                  "scope",
+                  "endpoint"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "input_fields",
+              "read_scope",
+              "write_scope",
+              "result",
+              "graphics",
+              "references",
+              "schedule_intervals",
+              "provider_calls_window_hours",
+              "external"
+            ]
           }
         },
         "additionalProperties": false,
@@ -3072,7 +4442,8 @@
           "catalogue_writes",
           "publication",
           "ai_review",
-          "ai_review_checks"
+          "ai_review_checks",
+          "generation"
         ]
       },
       "QuestionType": {
@@ -3141,6 +4512,60 @@
             ],
             "minimum": 1,
             "maximum": 2048
+          },
+          "generation": {
+            "type": "boolean",
+            "description": "Whether this is a native generation adapter."
+          },
+          "generation_settings": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "configured": {
+                "type": "boolean"
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 120
+              },
+              "max_output_tokens": {
+                "type": "integer",
+                "minimum": 512,
+                "maximum": 16000
+              },
+              "daily_request_limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "Installation-wide provider calls within the past 24 hours; pending work reserves allowance."
+              },
+              "author_daily_request_limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "description": "Per-author provider calls within the past 24 hours; pending work reserves allowance."
+              },
+              "max_active_requests": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              }
+            },
+            "required": [
+              "configured",
+              "model",
+              "max_output_tokens",
+              "daily_request_limit",
+              "author_daily_request_limit",
+              "max_active_requests"
+            ],
+            "additionalProperties": false,
+            "description": "Safe native-generation model and quota metadata. Null for ordinary file, remote-source and external-assistant staging adapters. Never includes the provider credential."
           }
         },
         "additionalProperties": false,
@@ -3153,7 +4578,9 @@
           "requires_enrichment",
           "extensions",
           "max_batch_size",
-          "max_file_kib"
+          "max_file_kib",
+          "generation",
+          "generation_settings"
         ]
       },
       "Category": {
@@ -5774,6 +7201,1018 @@
         "properties": {},
         "additionalProperties": false,
         "description": "Send no request body or an empty object. Any body field is rejected."
+      },
+      "GenerationBrief": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Question topic and instructions. Whitespace-only values are rejected."
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 5,
+            "description": "Requested questions. When omitted, defaults to the lower of 5 and the configured provider batch limit."
+          },
+          "answer_types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "multiple_choice",
+                "text",
+                "number",
+                "date"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "default": [
+              "multiple_choice"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 35,
+            "pattern": "^[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*$",
+            "description": "Original content language only. It does not create a translated question or a separate statistics identity."
+          },
+          "difficulty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "easy",
+              "medium",
+              "hard",
+              null
+            ]
+          },
+          "education_level": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120,
+            "description": "Maximum education level selected from capabilities.classification.education_levels."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2,
+            "minLength": 2,
+            "pattern": "^[a-zA-Z]{2}$",
+            "description": "Country selected from capabilities.classification.countries. Omission means null (unknown) in the API; the manual generation form defaults to Canada."
+          },
+          "audience_tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "maxItems": 20,
+            "description": "Trimmed and deduplicated intended-audience tags; not free text."
+          },
+          "geographic_relevance": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "reference_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 12000,
+            "description": "Optional reference material supplied to the provider as untrusted source text. URLs are plain text and are not fetched. Private and available only in the owner's generation:read detail."
+          },
+          "graphics": {
+            "type": "string",
+            "enum": [
+              "none",
+              "suggest"
+            ],
+            "default": "none",
+            "description": "Suggest creates textual graphics suggestions only; no image generation or media download occurs."
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "minimum": 512,
+            "maximum": 16000,
+            "default": 8000,
+            "description": "Output-token budget for each paid provider call, including reasoning when applicable. Omission defaults to the lower of 8000 and the provider setting. This is not a monetary limit."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "topic"
+        ],
+        "description": "A bounded generation brief. Configured provider limits may be lower than these absolute bounds. No owner, provider endpoint, key, model override, review status or publication fields are accepted."
+      },
+      "GenerationBriefSnapshot": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Question topic and instructions. Whitespace-only values are rejected."
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 5,
+            "description": "Requested questions. When omitted, defaults to the lower of 5 and the configured provider batch limit."
+          },
+          "answer_types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "multiple_choice",
+                "text",
+                "number",
+                "date"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "default": [
+              "multiple_choice"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 35,
+            "pattern": "^[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*$",
+            "description": "Original content language only. It does not create a translated question or a separate statistics identity."
+          },
+          "difficulty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "easy",
+              "medium",
+              "hard",
+              null
+            ]
+          },
+          "education_level": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120,
+            "description": "Maximum education level selected from capabilities.classification.education_levels."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2,
+            "minLength": 2,
+            "pattern": "^[a-zA-Z]{2}$",
+            "description": "Country selected from capabilities.classification.countries. Omission means null (unknown) in the API; the manual generation form defaults to Canada."
+          },
+          "audience_tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "maxItems": 20,
+            "description": "Trimmed and deduplicated intended-audience tags; not free text."
+          },
+          "geographic_relevance": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "reference_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 12000,
+            "description": "Optional reference material supplied to the provider as untrusted source text. URLs are plain text and are not fetched. Private and available only in the owner's generation:read detail."
+          },
+          "graphics": {
+            "type": "string",
+            "enum": [
+              "none",
+              "suggest"
+            ],
+            "default": "none",
+            "description": "Suggest creates textual graphics suggestions only; no image generation or media download occurs."
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "minimum": 512,
+            "maximum": 16000,
+            "default": 8000,
+            "description": "Output-token budget for each paid provider call, including reasoning when applicable. Omission defaults to the lower of 8000 and the provider setting. This is not a monetary limit."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "topic",
+          "amount",
+          "answer_types",
+          "category",
+          "subcategory",
+          "language",
+          "difficulty",
+          "education_level",
+          "country",
+          "audience_tags",
+          "geographic_relevance",
+          "reference_text",
+          "graphics",
+          "max_output_tokens"
+        ],
+        "description": "Normalized private brief saved with a generation or schedule. Optional classification and reference fields are null when omitted; audience_tags defaults to an empty array."
+      },
+      "GenerationStartRequest": {
+        "type": "object",
+        "properties": {
+          "provider_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "Installed native generation adapter, currently openai. The system owner must configure and enable it."
+          },
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Question topic and instructions. Whitespace-only values are rejected."
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 5,
+            "description": "Requested questions. When omitted, defaults to the lower of 5 and the configured provider batch limit."
+          },
+          "answer_types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "multiple_choice",
+                "text",
+                "number",
+                "date"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "default": [
+              "multiple_choice"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 35,
+            "pattern": "^[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*$",
+            "description": "Original content language only. It does not create a translated question or a separate statistics identity."
+          },
+          "difficulty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "easy",
+              "medium",
+              "hard",
+              null
+            ]
+          },
+          "education_level": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120,
+            "description": "Maximum education level selected from capabilities.classification.education_levels."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2,
+            "minLength": 2,
+            "pattern": "^[a-zA-Z]{2}$",
+            "description": "Country selected from capabilities.classification.countries. Omission means null (unknown) in the API; the manual generation form defaults to Canada."
+          },
+          "audience_tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "maxItems": 20,
+            "description": "Trimmed and deduplicated intended-audience tags; not free text."
+          },
+          "geographic_relevance": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "reference_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 12000,
+            "description": "Optional reference material supplied to the provider as untrusted source text. URLs are plain text and are not fetched. Private and available only in the owner's generation:read detail."
+          },
+          "graphics": {
+            "type": "string",
+            "enum": [
+              "none",
+              "suggest"
+            ],
+            "default": "none",
+            "description": "Suggest creates textual graphics suggestions only; no image generation or media download occurs."
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "minimum": 512,
+            "maximum": 16000,
+            "default": 8000,
+            "description": "Output-token budget for each paid provider call, including reasoning when applicable. Omission defaults to the lower of 8000 and the provider setting. This is not a monetary limit."
+          },
+          "submission_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional body identity; if present it must match the required Idempotency-Key header."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "provider_id",
+          "topic"
+        ]
+      },
+      "GenerationStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "waiting",
+          "staging",
+          "complete",
+          "paused",
+          "failed",
+          "outcome_unknown",
+          "cancelled"
+        ],
+        "description": "complete means the result was privately staged for review. outcome_unknown means a provider call may have completed and incurred usage but its response was not saved; it is never automatically repeated."
+      },
+      "GenerationUsage": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "input_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "output_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "description": "Provider-reported token counts, or null when not available. No monetary price or raw provider metadata is inferred."
+      },
+      "GenerationReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider_id": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "status": {
+            "$ref": "#/components/schemas/GenerationStatus"
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "minimum": 512,
+            "maximum": 16000
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "usage": {
+            "$ref": "#/components/schemas/GenerationUsage"
+          },
+          "import_batch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "error": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "self": {
+                "type": "string",
+                "format": "uri-reference"
+              },
+              "import_batch": {
+                "type": "string",
+                "format": "uri-reference"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "self"
+            ]
+          },
+          "next_attempt_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "provider_id",
+          "model",
+          "status",
+          "amount",
+          "max_output_tokens",
+          "attempts",
+          "usage",
+          "import_batch_id",
+          "error",
+          "links",
+          "next_attempt_at",
+          "started_at",
+          "completed_at",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "Safe progress receipt, including for a write-only credential. Excludes the brief, supplied references, provider key, provider snapshot and saved answer-bearing response. Follow import_batch with imports:read for staged question data."
+      },
+      "GenerationDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider_id": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "status": {
+            "$ref": "#/components/schemas/GenerationStatus"
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "minimum": 512,
+            "maximum": 16000
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "usage": {
+            "$ref": "#/components/schemas/GenerationUsage"
+          },
+          "import_batch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "error": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "self": {
+                "type": "string",
+                "format": "uri-reference"
+              },
+              "import_batch": {
+                "type": "string",
+                "format": "uri-reference"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "self"
+            ]
+          },
+          "next_attempt_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "input": {
+            "$ref": "#/components/schemas/GenerationBriefSnapshot"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "provider_id",
+          "model",
+          "status",
+          "amount",
+          "max_output_tokens",
+          "attempts",
+          "usage",
+          "import_batch_id",
+          "error",
+          "links",
+          "next_attempt_at",
+          "started_at",
+          "completed_at",
+          "created_at",
+          "updated_at",
+          "input"
+        ],
+        "description": "Owned generation:read detail. It includes the private input brief but never the saved provider response. Another author or system owner receives 404."
+      },
+      "GenerationScheduleCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "provider_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "Installed native generation adapter, currently openai. The system owner must configure and enable it."
+          },
+          "interval_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 168,
+            "description": "Elapsed hours between runs, not a calendar time. 24 means daily intervals; 168 means weekly intervals."
+          },
+          "active": {
+            "type": "boolean",
+            "default": false
+          },
+          "brief": {
+            "$ref": "#/components/schemas/GenerationBrief"
+          },
+          "submission_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional body identity; if present it must match the required Idempotency-Key header."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "provider_id",
+          "interval_hours",
+          "brief"
+        ],
+        "description": "Create a fixed-interval schedule with an immutable provider and brief. An account can keep 50 schedules and enable 10. The first due time is one interval after enabling. The configured provider must be ready even when saving an initially paused schedule."
+      },
+      "GenerationScheduleUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "interval_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 168,
+            "description": "Elapsed hours between runs, not a calendar time. 24 means daily intervals; 168 means weekly intervals."
+          },
+          "active": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "Only name, interval_hours and active can change. Pausing sets next_run_at to null. Enabling or changing the interval starts a fresh interval. An explicit update reauthorizes the schedule with the current credential; create a new schedule to change its provider or brief."
+      },
+      "GenerationScheduleReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "provider_id": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "interval_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 168
+          },
+          "last_generation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "self": {
+                "type": "string",
+                "format": "uri-reference"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "self"
+            ]
+          },
+          "next_run_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "provider_id",
+          "active",
+          "interval_hours",
+          "last_generation_id",
+          "error",
+          "links",
+          "next_run_at",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "Owned schedule metadata. The private generation brief is excluded from lists and mutation receipts."
+      },
+      "GenerationScheduleDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "provider_id": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "interval_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 168
+          },
+          "last_generation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "self": {
+                "type": "string",
+                "format": "uri-reference"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "self"
+            ]
+          },
+          "next_run_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "brief": {
+            "$ref": "#/components/schemas/GenerationBriefSnapshot"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "provider_id",
+          "active",
+          "interval_hours",
+          "last_generation_id",
+          "error",
+          "links",
+          "next_run_at",
+          "created_at",
+          "updated_at",
+          "brief"
+        ]
+      },
+      "ExternalAiSubmission": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/ImportQuestionFields"
+            },
+            "description": "Draft rows from an external assistant; bounded by the configured external_ai batch limit (default 100) and 2 MiB encoded JSON. Per-row validation and duplicate results remain in staging."
+          },
+          "submission_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional body identity; if present it must match the required Idempotency-Key header."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "questions"
+        ],
+        "description": "Always stages through the fixed external_ai provider. Submitted source/licence assertions do not confer verified rights; trusted attribution and mandatory AI review are applied by the adapter. No publication or AI approval fields are accepted."
       }
     }
   },
@@ -5781,8 +8220,10 @@
     "catalogue:read": "Read accessible catalogue details and categories.",
     "catalogue:write": "Create/revise owned private questions and submit for human global review.",
     "imports:read": "Read owned imports and answer-bearing staged source rows.",
-    "imports:write": "Stage imports and manage owned source items.",
+    "imports:write": "Stage imports or external AI drafts and manage owned source items; external AI drafts remain pending_ai.",
     "statistics:read": "Read authorized aggregate question statistics.",
-    "reviews:request": "Request AI review and read owned request receipts."
+    "reviews:request": "Request AI review and read owned request receipts.",
+    "generation:read": "Read owned generation receipts, private generation briefs and schedules; generated answers still require imports:read.",
+    "generation:write": "Queue paid AI generation and manage owned recurring schedules using the installation provider account and configured limits."
   }
 }

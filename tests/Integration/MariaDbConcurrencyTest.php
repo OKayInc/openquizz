@@ -8,11 +8,14 @@ use App\Domain\Identity\CatalogueApiTokens;
 use App\Domain\Participants\ManageTeams;
 use App\Domain\Participants\ParticipationMode;
 use App\Domain\Participants\RegisterParticipant;
+use App\Domain\Questions\CatalogueAiSettings;
 use App\Domain\Questions\CatalogueImports;
 use App\Domain\Questions\CatalogueReviews;
 use App\Domain\Questions\ManageCatalogue;
 use App\Events\GameStateChanged;
 use App\Events\ParticipantLobbyChanged;
+use App\Models\CatalogueGeneration;
+use App\Models\CatalogueGenerationCall;
 use App\Models\CatalogueImportBatch;
 use App\Models\CatalogueImportItem;
 use App\Models\CatalogueReviewRequest;
@@ -33,6 +36,8 @@ use Tests\TestCase;
 
 class MariaDbConcurrencyTest extends TestCase
 {
+    use CatalogueOAuthConcurrency;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -442,6 +447,57 @@ class MariaDbConcurrencyTest extends TestCase
         }
     }
 
+    public function test_different_authors_cannot_reserve_the_same_final_generation_allowance_from_stale_snapshots(): void
+    {
+        Queue::fake();
+        $owner = User::factory()->create(['is_system_owner' => true]);
+        $actors = User::factory()->count(2)->create(['can_create_events' => true])->all();
+        $event = TriviaEvent::factory()->create(['created_by' => $owner->id]);
+        app(CatalogueAiSettings::class)->update($owner, 'openai', [
+            'enabled' => true, 'model' => 'configured-model', 'api_key' => 'sk-concurrency-test-no-live-requests',
+            'max_batch_size' => 1, 'max_output_tokens' => 512,
+            'daily_request_limit' => 1, 'author_daily_request_limit' => 1, 'max_active_requests' => 2,
+        ]);
+        $workers = array_map(fn (User $actor): Process => $this->worker('generation-start', $event, $actor, json_encode([
+            'provider_id' => 'openai', 'topic' => 'Private concurrency fixture', 'amount' => 1,
+            'max_output_tokens' => 512, 'submission_key' => (string) Str::uuid7(),
+        ], JSON_THROW_ON_ERROR)), $actors);
+        config()->set('database.connections.mariadb_hold', config('database.connections.mariadb'));
+        $holder = DB::connection('mariadb_hold');
+        $holder->beginTransaction();
+        $holder->table('catalogue_provider_settings')->where('provider_id', 'openai')->lockForUpdate()->first();
+
+        try {
+            foreach ($workers as $worker) {
+                $worker->start();
+            }
+            foreach ($workers as $worker) {
+                $this->assertWorkerBlocked($worker, 'provider-setting', 'SNAPSHOT_READY');
+            }
+            // Both authors have already established a REPEATABLE READ snapshot.
+            // Serializing their subsequent writes must still count fresh reservations.
+            $holder->commit();
+            foreach ($workers as $worker) {
+                $worker->wait();
+                $this->assertTrue($worker->isSuccessful(), $worker->getErrorOutput().$worker->getOutput());
+            }
+            $output = implode("\n", array_map(fn (Process $worker): string => $worker->getOutput(), $workers));
+            $this->assertSame(1, substr_count($output, 'GENERATION '));
+            $this->assertSame(1, substr_count($output, 'ALLOWANCE_EXHAUSTED'));
+            $generation = CatalogueGeneration::query()->whereIn('user_id', array_map(fn (User $actor): string => $actor->id, $actors))->sole();
+            $this->assertSame('queued', $generation->status);
+            $this->assertSame(0, $generation->attempts);
+            $this->assertSame(0, CatalogueGenerationCall::where('generation_id', $generation->id)->count());
+        } finally {
+            $this->releaseEventLock($holder);
+            foreach ($workers as $worker) {
+                if ($worker->isRunning()) {
+                    $worker->stop(1);
+                }
+            }
+        }
+    }
+
     private function lockAuthor(User $actor): Connection
     {
         config()->set('database.connections.mariadb_hold', config('database.connections.mariadb'));
@@ -517,6 +573,25 @@ if ($argv[1] === 'import-file') {
     $token = \App\Models\CatalogueApiToken::findOrFail($argv[5]);
     $review = app(\App\Domain\Questions\CatalogueReviews::class)->request($user, $token, $input);
     fwrite(STDOUT, 'REVIEW '.$review->id."\n");
+} elseif ($argv[1] === 'generation-start') {
+    \Illuminate\Support\Facades\Queue::fake();
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    \Illuminate\Support\Facades\DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+    try {
+        $input = json_decode($argv[4], true, 32, JSON_THROW_ON_ERROR);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($user, $input): void {
+            \Illuminate\Support\Facades\DB::table('catalogue_generations')->count();
+            fwrite(STDOUT, "SNAPSHOT_READY\n");
+            fflush(STDOUT);
+            $generation = app(\App\Domain\Questions\CatalogueGenerations::class)->start($user, $input);
+            fwrite(STDOUT, 'GENERATION '.$generation->id."\n");
+        });
+    } catch (\Illuminate\Validation\ValidationException $exception) {
+        if (! $exception->validator->errors()->has('generation')) {
+            throw $exception;
+        }
+        fwrite(STDOUT, "ALLOWANCE_EXHAUSTED\n");
+    }
 } elseif ($argv[1] === 'register') {
     app(\App\Domain\Participants\RegisterParticipant::class)->enroll($user, $event, null);
 } elseif ($argv[1] === 'check-in') {
@@ -588,16 +663,16 @@ PHP;
         return $process;
     }
 
-    private function assertWorkerBlocked(Process $worker, string $lock = 'event-row'): void
+    private function assertWorkerBlocked(Process $worker, string $lock = 'event-row', string $ready = 'READY'): void
     {
         for ($attempt = 0; $attempt < 100; $attempt++) {
-            if (str_contains($worker->getOutput(), 'READY') || ! $worker->isRunning()) {
+            if (str_contains($worker->getOutput(), $ready) || ! $worker->isRunning()) {
                 break;
             }
             usleep(50000);
         }
 
-        $this->assertStringContainsString('READY', $worker->getOutput(), $worker->getErrorOutput());
+        $this->assertStringContainsString($ready, $worker->getOutput(), $worker->getErrorOutput());
         usleep(150000);
         $this->assertTrue($worker->isRunning(), 'The concurrent mutation bypassed the '.$lock.' lock: '.$worker->getOutput().' '.$worker->getErrorOutput());
     }

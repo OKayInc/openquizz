@@ -43,7 +43,7 @@ final class CatalogueActionsController extends Controller
         ])->validate();
         $page = CatalogueReviewRequest::query()->where('user_id', $request->user()->id)
             ->orderByDesc('created_at')->orderByDesc('id')
-            ->paginate((int) ($filters['per_page'] ?? 20))->appends($filters);
+            ->paginate((int) ($filters['per_page'] ?? 20), ['*'], 'page', (int) ($filters['page'] ?? 1))->appends($filters);
 
         return CatalogueApiResources::page($page, CatalogueReviews::receipt(...));
     }

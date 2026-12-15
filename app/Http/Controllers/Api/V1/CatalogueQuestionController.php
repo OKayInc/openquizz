@@ -73,7 +73,7 @@ final class CatalogueQuestionController extends Controller
             ->paginate((int) ($filters['per_page'] ?? 20), [
                 'id', 'catalogue_item_id', 'revision', 'prompt', 'answer_type', 'category',
                 'subcategory', 'tags', 'difficulty', 'language', 'access', 'status', 'created_at', 'updated_at',
-            ])->appends($filters);
+            ], 'page', (int) ($filters['page'] ?? 1))->appends($filters);
 
         return CatalogueApiResources::page($page, fn (CatalogueVersion $version): array => CatalogueApiResources::versionSummary($version, $request->user()));
     }

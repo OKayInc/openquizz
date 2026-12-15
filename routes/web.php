@@ -65,6 +65,7 @@ Route::middleware(['auth', 'auth.session', 'verified', RequireUserTimezone::clas
     Route::post('/events/{event}/game/command', [LiveGameController::class, 'command'])->whereUuid('event')->middleware('throttle:180,1')->name('game.command');
     Route::get('/events/{event}/game/round/{round}/{kind}/{asset}', [LiveGameController::class, 'media'])->whereUuid(['event', 'round', 'asset'])->middleware('throttle:120,1')->name('game.media');
     require __DIR__.'/catalogue.php';
+    require __DIR__.'/catalogue_generation.php';
 
     Route::get('/statistics', [ParticipantStatisticsController::class, 'index'])->name('statistics.index');
     Route::get('/events/{event}/statistics', [CategoryStatisticsController::class, 'event'])

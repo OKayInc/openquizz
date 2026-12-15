@@ -11,6 +11,9 @@
     @unless ($destinationEvent)
         <div class="d-flex flex-wrap gap-2">
             <a class="btn btn-outline-primary" href="{{ route('catalogue.imports.index') }}">Imports</a>
+            @unless ($playing)
+                <a class="btn btn-outline-primary" href="{{ route('catalogue.generations.index') }}">AI generation</a>
+            @endunless
             <a class="btn btn-primary" href="{{ route('catalogue.questions.create') }}">Create question</a>
         </div>
     @endunless

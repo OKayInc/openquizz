@@ -35,7 +35,7 @@ final class CatalogueImportController extends Controller
             }
         }
         $page = $query->orderByDesc('created_at')->orderByDesc('id')
-            ->paginate((int) ($filters['per_page'] ?? 20))->appends($filters);
+            ->paginate((int) ($filters['per_page'] ?? 20), ['*'], 'page', (int) ($filters['page'] ?? 1))->appends($filters);
 
         return CatalogueApiResources::page($page, CatalogueApiResources::batch(...));
     }
@@ -96,7 +96,7 @@ final class CatalogueImportController extends Controller
         if (isset($filters['status'])) {
             $query->where('status', $filters['status']);
         }
-        $page = $query->paginate((int) ($filters['per_page'] ?? 25))->appends($filters);
+        $page = $query->paginate((int) ($filters['per_page'] ?? 25), ['*'], 'page', (int) ($filters['page'] ?? 1))->appends($filters);
 
         return CatalogueApiResources::page($page, CatalogueApiResources::itemSummary(...));
     }

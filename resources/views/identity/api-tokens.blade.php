@@ -9,6 +9,7 @@
 <h1 class="h2 mb-3">Catalogue integrations</h1>
 <p>Give each trusted integration its own named credential and only the permissions it needs. Every request also checks your current catalogue access. Integration access pauses while you are competing in a live or paused event.</p>
 <p>Credentials expire and can be revoked here at any time. Changing or resetting your password, or changing your email address, revokes all credentials.</p>
+<p>For ChatGPT and other applications connected through sign-in authorization, <a href="{{ route('account.integrations.index') }}">manage your connected apps</a>.</p>
 
 <section class="module-card mb-4" aria-labelledby="credentials-heading">
     <h2 id="credentials-heading" class="h4">Your credentials</h2>
