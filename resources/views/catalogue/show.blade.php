@@ -86,7 +86,26 @@
         <dl class="row mb-0">
             <dt class="col-sm-4">Author difficulty</dt>
             <dd class="col-sm-8">{{ ucfirst($version->difficulty ?? 'unrated') }}</dd>
-            @foreach (['audience' => 'Intended audience', 'education_level' => 'Educational level', 'country' => 'Country', 'geographic_relevance' => 'Geographical relevance', 'source' => 'Source', 'licence' => 'Licence', 'copyright' => 'Copyright and image attribution'] as $field => $label)
+            @php($classification = \App\Domain\Questions\QuestionClassification::values($version))
+            @php($educationChoices = \App\Domain\Questions\QuestionClassificationOptions::educationLevels())
+            @php($countryChoices = \App\Domain\Questions\QuestionClassificationOptions::countries())
+            @if ($classification['audience_tags'])
+                <dt class="col-sm-4">Intended audience</dt>
+                <dd class="col-sm-8 d-flex flex-wrap gap-1">
+                    @foreach ($classification['audience_tags'] as $tag)
+                        <span class="badge text-bg-secondary text-wrap text-break">{{ $tag }}</span>
+                    @endforeach
+                </dd>
+            @endif
+            @if ($classification['education_level'] !== null)
+                <dt class="col-sm-4">Maximum education level</dt>
+                <dd class="col-sm-8 text-break">{{ $educationChoices[$classification['education_level']] ?? $classification['education_level'] }}</dd>
+            @endif
+            @if ($classification['country'] !== null)
+                <dt class="col-sm-4">Country</dt>
+                <dd class="col-sm-8 text-break">{{ $countryChoices[$classification['country']] ?? $classification['country'] }}</dd>
+            @endif
+            @foreach (['geographic_relevance' => 'Geographical relevance', 'source' => 'Source', 'licence' => 'Licence', 'copyright' => 'Copyright and image attribution'] as $field => $label)
                 @if ($version->$field || in_array($field, ['source', 'licence'], true))
                     <dt class="col-sm-4">{{ $label }}</dt>
                     <dd class="col-sm-8 text-break" style="white-space: pre-wrap">{{ $version->$field ?? 'Unspecified' }}</dd>

@@ -78,6 +78,7 @@ final class ManageQuestions
                     ? $event->questions()->make()
                     : $event->questions()->findOrFail($questionId);
                 $data = $this->validate($event, $input);
+                $classification = QuestionClassification::validate($input, $question->exists ? $question : null);
                 $multipleChoice = $data['answer_type'] === AnswerType::MultipleChoice->value;
                 $oldOptions = $question->exists ? $question->options()->get()->keyBy('id') : collect();
                 $prepared = $multipleChoice ? $this->prepareOptions($data, $oldOptions) : [];
@@ -97,6 +98,7 @@ final class ManageQuestions
                     'alternative_answers' => $data['alternative_answers'] ?? null,
                     'is_tiebreaker' => $data['is_tiebreaker'] ?? false,
                     'time_limit_seconds' => $data['time_limit_seconds'] ?? null,
+                    ...$classification,
                 ]);
                 if ($question->catalogue_version_id && (
                     $uploads || $question->isDirty(['prompt', 'answer_type', 'exact_answer'])

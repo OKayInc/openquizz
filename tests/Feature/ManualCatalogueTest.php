@@ -132,7 +132,7 @@ class ManualCatalogueTest extends TestCase
         $version = $this->save([
             'prompt' => 'Quelle est la capitale du Canada ?', 'language' => 'FR-ca',
             'subcategory' => 'Canadian cities',
-            'tags' => 'Canada, cities', 'difficulty' => 'easy', 'audience' => 'Families',
+            'tags' => 'Canada, cities', 'difficulty' => 'easy', 'audience_tags' => ['Families'],
             'education_level' => 'Grade 6', 'country' => 'CA', 'geographic_relevance' => 'Ontario',
             'supporting_references' => $references, 'copyright' => 'Original text by the contributor',
             'recommended_correct_points' => 15, 'recommended_incorrect_penalty' => 35,
@@ -142,7 +142,7 @@ class ManualCatalogueTest extends TestCase
         $this->assertSame('fr-CA', $version->language);
         $this->assertSame('Canadian cities', $version->subcategory);
         $this->assertNull($version->translation_of_id);
-        $this->assertSame('Families', $version->audience);
+        $this->assertSame(['Families'], $version->audience_tags);
         $this->assertSame('Grade 6', $version->education_level);
         $this->assertSame('CA', $version->country);
         $this->assertSame('Ontario', $version->geographic_relevance);
@@ -257,7 +257,7 @@ class ManualCatalogueTest extends TestCase
     public function test_saving_a_revision_from_an_event_preserves_extended_metadata(): void
     {
         $version = $this->save([
-            'language' => 'en-CA', 'subcategory' => 'Cities', 'audience' => 'Families',
+            'language' => 'en-CA', 'subcategory' => 'Cities', 'audience_tags' => ['Families'],
             'recommended_correct_points' => 5, 'recommended_incorrect_penalty' => 15,
             'review_on' => '2027-05-01',
         ]);
@@ -274,7 +274,7 @@ class ManualCatalogueTest extends TestCase
         $next = CatalogueVersion::findOrFail(basename($response->headers->get('Location')));
         $this->assertSame('en-CA', $next->language);
         $this->assertSame('Cities', $next->subcategory);
-        $this->assertSame('Families', $next->audience);
+        $this->assertSame(['Families'], $next->audience_tags);
         $this->assertSame(5, $next->recommended_correct_points);
         $this->assertSame('2027-05-01', $next->review_on->format('Y-m-d'));
         $this->assertSame(2, $next->revision);

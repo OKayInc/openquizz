@@ -111,6 +111,12 @@ class DoctorCommand extends Command
                 throw new RuntimeException('Missing catalogue authoring migration.');
             }
         });
+        $check('Question classification schema', function (): void {
+            if (! Schema::hasColumn('catalogue_versions', 'audience_tags')
+                || ! Schema::hasColumns('trivia_questions', ['audience_tags', 'education_level', 'country'])) {
+                throw new RuntimeException('Missing question classification migration.');
+            }
+        });
         $check('Private question media read/write/delete', function (): void {
             if (config('filesystems.disks.'.QuestionMedia::DISK.'.driver') !== 'local'
                 || config('filesystems.disks.'.QuestionMedia::DISK.'.serve')

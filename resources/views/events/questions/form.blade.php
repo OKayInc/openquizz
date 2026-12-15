@@ -5,7 +5,7 @@
 <h1 class="h2 my-4">{{ $question ? 'Edit question' : 'Add question' }}</h1>
 <p class="text-secondary">{{ $event->name }} · Host-only editor</p>
 @if ($question?->catalogue_version_id)
-    <p class="alert alert-info">This copy contributes to catalogue statistics. Changing its prompt, answers or images makes it an independent question. You can change the category, timer and delivery settings while keeping the link.</p>
+    <p class="alert alert-info">This copy contributes to catalogue statistics. Changing its prompt, answers or images makes it an independent question. You can change its classification, timer and delivery settings while keeping the link.</p>
 @endif
 @php
     $type = old('answer_type', $question?->answer_type->value ?? 'multiple_choice');
@@ -115,6 +115,12 @@
             <div id="alternatives-help" class="form-text">Enter one per line, up to 100. Text matching ignores case, accents, punctuation and repeated spaces.</div>
         </fieldset>
     </fieldset>
+    <section class="module-card mb-4">
+        <h2 class="h4">Classification and audience</h2>
+        <div class="row g-3">
+            @include('questions.classification-fields', ['classificationSource' => $question])
+        </div>
+    </section>
     <section class="module-card mb-4">
         <h2 class="h4">How to play this question</h2>
         <div class="row g-3">

@@ -82,11 +82,18 @@ final class QuestionCatalogue
                 // Retrying the same save must not create another item and duplicate
                 // its files, even when saving from a read-only event.
                 if (! isset($data['previous_id'])) {
-                    $metadata = CatalogueMetadata::validate($actor, $input);
+                    $metadata = CatalogueMetadata::validate($actor, $input, $source);
                     // Keep the pre-authoring key for existing event forms, so
                     // retrying a save across an upgrade preserves its identity.
                     $request = $data;
                     foreach (array_diff(CatalogueMetadata::FIELDS, ['category', 'difficulty', 'tags', 'source', 'licence', 'access']) as $field) {
+                        if ($field === 'audience_tags' && ! array_key_exists($field, $input)) {
+                            if (isset($input['audience']) && trim($input['audience']) !== '') {
+                                $request['audience'] = trim($input['audience']);
+                            }
+
+                            continue;
+                        }
                         if (array_key_exists($field, $input) && $metadata[$field] !== null) {
                             $request[$field] = $metadata[$field];
                         }
@@ -117,7 +124,16 @@ final class QuestionCatalogue
                         $preserved[$field] = in_array($field, ['valid_from', 'valid_until', 'review_on'], true)
                             ? $previous->{$field}?->format('Y-m-d') : $previous->getRawOriginal($field);
                     }
-                    $metadata = CatalogueMetadata::validate($actor, array_replace($preserved, $input), $previous);
+                    // An explicit empty tag list marks an intentional local edit.
+                    // Truly uninitialized old event questions keep the previous
+                    // classification, or inherit it from their original version.
+                    $classificationSource = QuestionClassification::hasStoredValues($source) || $source->catalogue_version_id
+                        ? $source : $previous;
+                    $preserved = array_replace($preserved, QuestionClassification::values($classificationSource));
+                    if (array_key_exists('audience', $input) && ! array_key_exists('audience_tags', $input)) {
+                        unset($preserved['audience_tags']);
+                    }
+                    $metadata = CatalogueMetadata::validate($actor, array_replace($preserved, $input), $classificationSource);
                 } else {
                     $item = new CatalogueItem;
                     $item->owner_id = $actor->id;
