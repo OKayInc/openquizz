@@ -27,6 +27,9 @@ final class CatalogueController extends Controller
             'access' => ['nullable', 'in:free,paid'],
             'difficulty' => ['nullable', 'in:easy,medium,hard'],
             'category' => ['nullable', 'string', 'max:120'],
+            'subcategory' => ['nullable', 'string', 'max:120'],
+            'language' => ['nullable', 'string', 'max:35'],
+            'status' => ['nullable', 'in:active,all,private,pending,published,rejected,retired'],
         ]);
         $scope = $filters['scope'] ?? 'mine';
         $playing = QuestionCatalogue::playing($actor);
@@ -39,7 +42,8 @@ final class CatalogueController extends Controller
         };
         if (isset($filters['q'])) {
             $term = '%'.$filters['q'].'%';
-            $list->where(fn ($q) => $q->whereLike('prompt', $term)->orWhereLike('tags', $term)->orWhereLike('category', $term));
+            $list->where(fn ($q) => $q->whereLike('prompt', $term)->orWhereLike('tags', $term)
+                ->orWhereLike('category', $term)->orWhereLike('subcategory', $term));
         }
         if (isset($filters['category'])) {
             $list->whereLike('category', $filters['category']);
@@ -50,8 +54,21 @@ final class CatalogueController extends Controller
         if (isset($filters['difficulty'])) {
             $list->where('difficulty', $filters['difficulty']);
         }
+        foreach (['subcategory', 'language'] as $field) {
+            if (isset($filters[$field])) {
+                $list->whereLike($field, $filters[$field]);
+            }
+        }
+        if ($scope === 'mine') {
+            $filters['status'] ??= 'active';
+            if ($filters['status'] === 'active') {
+                $list->where('status', '!=', 'retired');
+            } elseif ($filters['status'] !== 'all') {
+                $list->where('status', $filters['status']);
+            }
+        }
         $versions = $list->with('item')->orderByDesc('updated_at')->orderByDesc('id')
-            ->paginate(20, ['id', 'catalogue_item_id', 'revision', 'prompt', 'answer_type', 'category', 'access', 'status', 'tags', 'difficulty'])
+            ->paginate(20, ['id', 'catalogue_item_id', 'revision', 'prompt', 'answer_type', 'category', 'subcategory', 'language', 'access', 'status', 'tags', 'difficulty'])
             ->withQueryString();
         $visible = $versions->getCollection()->reject(fn ($version) => QuestionCatalogue::locked($actor, $version));
 
@@ -71,14 +88,32 @@ final class CatalogueController extends Controller
         $mine = $actor->id === $version->item->owner_id;
         $locked = QuestionCatalogue::locked($actor, $version);
         $drafts = $actor->is_system_owner ? TriviaEvent::query() : $actor->hostedEvents();
-        $importable = $version->access === 'free' && ($version->status === 'published' || $mine);
+        $importable = $version->status !== 'retired' && $version->access === 'free' && ($version->status === 'published' || $mine);
+        $history = $mine ? $version->item->versions()->orderByDesc('revision')->get(['id', 'revision', 'status']) : collect();
+        $latest = $history->first();
+        $translations = collect();
+        if ($mine) {
+            $translations = QuestionCatalogue::latestOwned($actor)
+                ->where('catalogue_item_id', '!=', $version->catalogue_item_id)
+                ->where(function ($query) use ($version): void {
+                    $query->where('translation_of_id', $version->catalogue_item_id);
+                    if ($version->translation_of_id !== null) {
+                        $query->orWhere('catalogue_item_id', $version->translation_of_id)
+                            ->orWhere('translation_of_id', $version->translation_of_id);
+                    }
+                })->orderBy('language')->orderBy('id')->paginate(12, ['id', 'prompt', 'language', 'status'], 'translations_page');
+        }
 
         return response()->view('catalogue.show', [
             'version' => $version,
             'mine' => $mine,
             'locked' => $locked,
             'admin' => $actor->is_system_owner && ! QuestionCatalogue::playing($actor),
-            'history' => $mine ? $version->item->versions()->orderByDesc('revision')->get(['id', 'revision', 'status']) : collect(),
+            'history' => $history,
+            'latest' => $latest,
+            'editable' => $mine && $latest?->id === $version->id && $version->status !== 'pending',
+            'duplicable' => ! $locked && ($mine || ($version->access === 'free' && $version->status === 'published')),
+            'translations' => $translations,
             'importable' => $importable,
             'targets' => $importable ? $drafts->where('trivia_events.state', EventState::Draft->value)
                 ->orderBy('trivia_events.name')->get(['trivia_events.id', 'trivia_events.name']) : collect(),
@@ -131,6 +166,11 @@ final class CatalogueController extends Controller
     {
         $data = $request->validate(['action' => ['required', 'in:submit,approve,reject,withdraw']]);
         $catalogue->moderate($request->user(), $version, $data['action']);
+
+        if ($data['action'] === 'withdraw' && $request->user()->id === $version->item->owner_id) {
+            return redirect()->route('catalogue.show', $version)
+                ->with('status', 'Version withdrawn. You can save a new private revision from this preview.');
+        }
 
         return redirect()->route('catalogue.index')->with('status', 'Catalogue status updated.');
     }

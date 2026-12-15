@@ -5,6 +5,7 @@ import './refund-editor';
 import './join-links';
 import './participant-lobby';
 import './live-game';
+import './catalogue-editor';
 
 const panel = document.getElementById('foundation-probe');
 if (panel) {

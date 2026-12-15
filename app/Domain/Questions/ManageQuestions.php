@@ -3,8 +3,6 @@
 namespace App\Domain\Questions;
 
 use App\Domain\Events\EventState;
-use App\Domain\Gameplay\AnswerJudge;
-use App\Domain\Gameplay\AnswerMode;
 use App\Domain\Identity\AuditLog;
 use App\Models\QuestionCategory;
 use App\Models\TriviaEvent;
@@ -171,64 +169,19 @@ final class ManageQuestions
 
     private function validate(TriviaEvent $event, array $input): array
     {
-        if (is_string($input['alternative_answers'] ?? null)) {
-            $input['alternative_answers'] = array_values(array_filter(
-                array_map('trim', preg_split('/\R/u', $input['alternative_answers']) ?: []),
-                fn (string $line): bool => $line !== '',
-            ));
-        }
-
-        $data = Validator::make($input, [
-            'prompt' => ['required', 'string', 'max:10000'],
+        return QuestionContent::validate($input, [
             'question_category_id' => [
                 'nullable', 'uuid',
                 Rule::exists('question_categories', 'id')->where('trivia_event_id', $event->id),
             ],
-            'answer_type' => ['required', Rule::enum(AnswerType::class)],
-            'exact_answer' => [
-                'exclude_if:answer_type,multiple_choice', 'required', 'string', 'max:2000',
-            ],
-            'options' => ['exclude_unless:answer_type,multiple_choice', 'required', 'array', 'list', 'min:2', 'max:8'],
-            'options.*' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'string', 'max:1000'],
-            'correct_option' => ['exclude_unless:answer_type,multiple_choice', 'required', 'integer', 'min:0', 'max:7'],
             'option_ids' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'array:0,1,2,3,4,5,6,7'],
             'option_ids.*' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'uuid', 'distinct'],
-            'option_images' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'array:0,1,2,3,4,5,6,7'],
-            'option_images.*' => ['exclude_unless:answer_type,multiple_choice', ...QuestionMedia::rules()],
-            'remove_option_images' => ['exclude_unless:answer_type,multiple_choice', 'nullable', 'array:0,1,2,3,4,5,6,7'],
-            'remove_option_images.*' => ['exclude_unless:answer_type,multiple_choice', 'boolean'],
-            'question_images' => ['nullable', 'array', 'list', 'max:8'],
-            'question_images.*' => QuestionMedia::rules(),
-            'correct_points' => ['prohibited'],
-            'incorrect_penalty' => ['prohibited'],
-            'answer_mode' => ['nullable', Rule::enum(AnswerMode::class)],
-            'buzzer_delivery' => ['sometimes', 'required', Rule::in(['phone', 'verbal'])],
-            'alternative_answers' => ['exclude_unless:answer_type,text', 'nullable', 'array', 'list', 'max:100'],
-            'alternative_answers.*' => ['exclude_unless:answer_type,text', 'required', 'string', 'max:2000'],
-            'is_tiebreaker' => ['sometimes', 'boolean'],
-            'time_limit_seconds' => ['nullable', 'integer', 'min:1', 'max:3600'],
-        ])->validate();
-
-        if (trim($data['prompt']) === '') {
-            throw ValidationException::withMessages(['prompt' => 'Enter the question text.']);
-        }
-        if ($data['answer_type'] !== AnswerType::MultipleChoice->value
-            && ! AnswerJudge::valid($data['answer_type'], $data['exact_answer'], [])) {
-            throw ValidationException::withMessages(['exact_answer' => 'Enter a valid answer for this format.']);
-        }
-        foreach ($data['alternative_answers'] ?? [] as $alternative) {
-            if (! AnswerJudge::valid('text', $alternative, [])) {
-                throw ValidationException::withMessages(['alternative_answers' => 'Each alternative needs a letter or digit.']);
-            }
-        }
-
-        return $data;
+        ]);
     }
 
     private function prepareOptions(array $data, Collection $oldOptions): array
     {
         $prepared = [];
-        $seen = [];
         $ids = $data['option_ids'] ?? [];
         $uploads = $data['option_images'] ?? [];
         $removals = $data['remove_option_images'] ?? [];
@@ -263,21 +216,10 @@ final class ManageQuestions
                 continue;
             }
 
-            $digest = $upload instanceof UploadedFile ? QuestionMedia::digest($upload) : ($image['sha256'] ?? null);
-            $key = serialize([$label, $digest]);
-            if (isset($seen[$key])) {
-                throw ValidationException::withMessages(['options' => 'Answer options must be distinct in text or image.']);
-            }
-            $seen[$key] = true;
             $prepared[$index] = ['label' => $label === '' ? null : $label, 'image' => $image, 'upload' => $upload];
         }
 
-        if (count($prepared) < 2) {
-            throw ValidationException::withMessages(['options' => 'Enter at least two text or image answer options.']);
-        }
-        if (! array_key_exists((int) $data['correct_option'], $prepared)) {
-            throw ValidationException::withMessages(['correct_option' => 'Select a nonempty answer option as correct.']);
-        }
+        QuestionContent::validateOptions($prepared, (int) $data['correct_option']);
 
         return $prepared;
     }

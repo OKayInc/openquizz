@@ -3,11 +3,39 @@
 @section('content')
 <a href="{{ route('catalogue.index', ['scope' => $mine ? 'mine' : ($version->status === 'pending' ? 'review' : 'global')]) }}">Back to catalogue</a>
 <h1 class="h2 mt-4">Catalogue preview</h1>
-<p class="text-secondary text-break">{{ $version->category ?? 'Uncategorized' }} · Version {{ $version->revision }} · {{ ucfirst($version->status) }} · {{ ucfirst($version->access) }}</p>
+<p class="text-secondary text-break">{{ $version->category ?? 'Uncategorized' }}{{ $version->subcategory ? ' / '.$version->subcategory : '' }} · Version {{ $version->revision }} · {{ ucfirst($version->status) }} · {{ ucfirst($version->access) }} · {{ $version->language ?? 'Language unspecified' }}</p>
+<div class="d-flex flex-wrap gap-2 mb-4">
+    @if ($editable)
+        <a href="{{ route('catalogue.questions.edit', $version) }}" class="btn btn-primary">{{ $version->status === 'retired' ? 'Restore as a new revision' : 'Edit as a new revision' }}</a>
+    @elseif ($mine && $latest && $latest->id !== $version->id && $latest->status !== 'pending')
+        <a href="{{ route('catalogue.questions.edit', $latest) }}" class="btn btn-outline-primary">Edit latest version</a>
+    @endif
+    @if ($mine)
+        <a href="{{ route('catalogue.questions.create', ['translation_of_id' => $version->catalogue_item_id]) }}" class="btn btn-outline-secondary">Create translation</a>
+    @endif
+    @if ($duplicable)
+        <form method="POST" action="{{ route('catalogue.questions.duplicate', $version) }}">
+            @csrf
+            <input type="hidden" name="submission_key" value="{{ (string) Str::uuid7() }}">
+            <button class="btn btn-outline-secondary">Duplicate privately</button>
+        </form>
+    @endif
+    @if ($mine && $latest?->id === $version->id && $version->status !== 'retired')
+        <form method="POST" action="{{ route('catalogue.questions.retire', $version) }}" data-confirm="Retire this question and remove its published versions from the global catalogue? Existing event copies and history will be preserved.">
+            @csrf
+            <button class="btn btn-outline-danger">Retire question</button>
+        </form>
+    @endif
+</div>
+@if ($mine && $version->status === 'pending')
+    <p class="alert alert-info">This version is awaiting global review. Withdraw the submission to create a revision now, or wait for the review result.</p>
+@elseif ($mine && $version->status === 'retired')
+    <p class="alert alert-secondary">This version is retired. Existing events and its historical statistics are preserved.</p>
+@endif
 @if ($history->count() > 1)
     <nav class="d-flex gap-3 flex-wrap mb-3" aria-label="Version history">
         @foreach ($history as $entry)
-            <a href="{{ route('catalogue.show', $entry) }}">v{{ $entry->revision }} · {{ $entry->status }}</a>
+            <a href="{{ route('catalogue.show', $entry) }}" @if ($entry->id === $version->id) aria-current="page" @endif>v{{ $entry->revision }} · {{ $entry->status }}</a>
         @endforeach
     </nav>
 @endif
@@ -42,11 +70,54 @@
                 <p class="text-break"><strong>Also accepted</strong> {{ implode(' · ', $snapshot['alternative_answers']) }}</p>
             @endif
         @endif
-        <p>{{ $snapshot['is_tiebreaker'] ? 'Tie-breaker' : 'Regular question' }} · {{ ucfirst($snapshot['answer_mode'] ?? 'event mode') }} · {{ $snapshot['time_limit_seconds'] ? $snapshot['time_limit_seconds'].' seconds' : 'Event time limit' }}</p>
-        <p class="text-break mb-1"><strong>Source</strong> {{ $version->source ?? 'Unspecified' }}</p>
-        <p class="text-break mb-0"><strong>Licence</strong> {{ $version->licence ?? 'Unspecified' }}</p>
+        <p class="mb-0">{{ $snapshot['is_tiebreaker'] ? 'Tie-breaker' : 'Regular question' }} · {{ ucfirst($snapshot['answer_mode'] ?? 'event mode') }} · {{ $snapshot['time_limit_seconds'] ? $snapshot['time_limit_seconds'].' seconds' : 'Event time limit' }}</p>
     @endif
 </section>
+@unless ($locked)
+    <section class="module-card mb-4">
+        <h2 class="h5">Question details</h2>
+        <dl class="row mb-0">
+            <dt class="col-sm-4">Author difficulty</dt>
+            <dd class="col-sm-8">{{ ucfirst($version->difficulty ?? 'unrated') }}</dd>
+            @foreach (['audience' => 'Intended audience', 'education_level' => 'Educational level', 'country' => 'Country', 'geographic_relevance' => 'Geographical relevance', 'source' => 'Source', 'licence' => 'Licence', 'copyright' => 'Copyright and image attribution'] as $field => $label)
+                @if ($version->$field || in_array($field, ['source', 'licence'], true))
+                    <dt class="col-sm-4">{{ $label }}</dt>
+                    <dd class="col-sm-8 text-break" style="white-space: pre-wrap">{{ $version->$field ?? 'Unspecified' }}</dd>
+                @endif
+            @endforeach
+            @if ($version->supporting_references)
+                <dt class="col-sm-4">Supporting references</dt>
+                <dd class="col-sm-8 text-break" style="white-space: pre-wrap">{{ $version->supporting_references }}</dd>
+            @endif
+            @if ($version->recommended_correct_points !== null)
+                <dt class="col-sm-4">Suggested scoring</dt>
+                <dd class="col-sm-8">+{{ $version->recommended_correct_points }} / −{{ $version->recommended_incorrect_penalty }} <span class="text-secondary">(event scoring applies when imported)</span></dd>
+            @endif
+            @foreach (['valid_from' => 'Valid from', 'valid_until' => 'Valid until', 'review_on' => 'Review on'] as $field => $label)
+                @if ($version->$field)
+                    <dt class="col-sm-4">{{ $label }}</dt>
+                    <dd class="col-sm-8">{{ $version->$field->format('Y-m-d') }}</dd>
+                @endif
+            @endforeach
+        </dl>
+        @if ($version->review_on && $version->review_on->format('Y-m-d') <= now(\App\Support\ViewerTime::zone(request()))->toDateString())
+            <p class="alert alert-warning mb-0 mt-3">The recommended review date has arrived. Check that the question and references are still accurate.</p>
+        @endif
+    </section>
+    @if ($mine && $translations->isNotEmpty())
+        <section class="module-card mb-4">
+            <h2 class="h5">Related translations</h2>
+            <ul class="mb-0">
+                @foreach ($translations as $translation)
+                    <li class="text-break"><a href="{{ route('catalogue.show', $translation) }}">{{ $translation->language ?? 'Language unspecified' }} · {{ Str::limit($translation->prompt, 160) }}</a> · {{ ucfirst($translation->status) }}</li>
+                @endforeach
+            </ul>
+            @if ($translations->hasPages())
+                <div class="mt-3">{{ $translations->links() }}</div>
+            @endif
+        </section>
+    @endif
+@endunless
 @if ($importable)
     <section class="module-card mb-4">
         <h2 class="h5">Add to an event</h2>
@@ -78,7 +149,7 @@
             @if ($version->source && $version->licence)
                 <button class="btn btn-outline-primary" name="action" value="submit">Submit for global review</button>
             @else
-                <p>To submit for global review, save a revision with a source and licence from the question bank.</p>
+                <p>To submit for global review, <a href="{{ route('catalogue.questions.edit', $version) }}">save a revision</a> with a source and licence covering the question and images.</p>
             @endif
         @endif
         @if ($admin && $version->status === 'pending')

@@ -3,11 +3,13 @@
 A self-hosted, open-source trivia system built with Laravel, Blade, Bootstrap 5,
 ordinary JavaScript, Redis, and Laravel Echo/Reverb. MIT licensed.
 
-**M6.2 and M6.3 — Question catalogue and participant statistics.** Hosts
-can save private versions, submit questions for global review and import
-approved free questions into drafts. Players can review their own and team
-results across completed events. See the [catalogue, statistics and upgrade
-guide](docs/M6.md). M6.1 (Telegram) is deferred.
+**M6.2.1 — Manual catalogue management.** Authorized authors can create questions
+directly in the catalogue, manage revisions and media, link translations and
+apply bulk actions. See the [authoring and upgrade guide](docs/M6.2.1.md).
+M6.2 also supports global review and importing approved free questions into
+draft events. M6.3 lets players review their own and team results across
+completed events. See the [catalogue and statistics guide](docs/M6.md).
+M6.1 (Telegram) is deferred.
 
 Hosts can run free events with individual players or teams, collect direct
 answers, manage a buzzer queue

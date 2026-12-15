@@ -101,6 +101,16 @@ class DoctorCommand extends Command
                 }
             }
         });
+        $check('M6.2.1 catalogue authoring schema', function (): void {
+            if (! Schema::hasColumns('catalogue_versions', [
+                'subcategory', 'language', 'translation_of_id', 'audience', 'education_level',
+                'country', 'geographic_relevance', 'supporting_references', 'copyright',
+                'recommended_correct_points', 'recommended_incorrect_penalty',
+                'valid_from', 'valid_until', 'review_on', 'submission_key', 'request_hash',
+            ])) {
+                throw new RuntimeException('Missing catalogue authoring migration.');
+            }
+        });
         $check('Private question media read/write/delete', function (): void {
             if (config('filesystems.disks.'.QuestionMedia::DISK.'.driver') !== 'local'
                 || config('filesystems.disks.'.QuestionMedia::DISK.'.serve')

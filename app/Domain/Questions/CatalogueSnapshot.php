@@ -87,7 +87,7 @@ final class CatalogueSnapshot
         return $question;
     }
 
-    private static function copyImage(CatalogueMedia $image, array &$written): array
+    public static function copyImage(CatalogueMedia $image, array &$written): array
     {
         $path = QuestionMedia::copyFile($image->path, $image->mime, $written);
         if (! hash_equals($image->sha256, hash('sha256', Storage::disk(QuestionMedia::DISK)->get($path)))) {
