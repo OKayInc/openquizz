@@ -1,17 +1,23 @@
 @extends('layouts.account')
 @section('title', 'Catalogue preview')
 @section('content')
-<a href="{{ route('catalogue.index', ['scope' => $mine ? 'mine' : ($version->status === 'pending' ? 'review' : 'global')]) }}">Back to catalogue</a>
+<div class="d-flex gap-3 flex-wrap">
+    <a href="{{ route('catalogue.index', ['scope' => $mine ? 'mine' : ($version->status === 'pending' ? 'review' : 'global')] + $selectionParameters) }}">Back to catalogue</a>
+    @if ($destinationEvent)
+        <a href="{{ route('events.questions.index', $destinationEvent) }}">Back to question bank</a>
+    @endif
+</div>
 <h1 class="h2 mt-4">Catalogue preview</h1>
-<p class="text-secondary text-break">{{ $version->category ?? 'Uncategorized' }}{{ $version->subcategory ? ' / '.$version->subcategory : '' }} · Version {{ $version->revision }} · {{ ucfirst($version->status) }} · {{ ucfirst($version->access) }} · {{ $version->language ?? 'Language unspecified' }}</p>
+<p class="text-secondary text-break">{{ $version->category ?? 'Uncategorized' }}{{ $version->subcategory ? ' / '.$version->subcategory : '' }} · Version {{ $version->revision }} · {{ ucfirst($version->status) }} · {{ ucfirst($version->access) }} · Original language: {{ $version->language ?? 'unspecified' }}</p>
+@if ($destinationEvent)
+    <p class="alert alert-info text-break">Selecting a question for <strong>{{ $destinationEvent->name }}</strong>. Including it creates an independent event copy linked to this catalogue version.</p>
+@endif
+@unless ($destinationEvent)
 <div class="d-flex flex-wrap gap-2 mb-4">
     @if ($editable)
         <a href="{{ route('catalogue.questions.edit', $version) }}" class="btn btn-primary">{{ $version->status === 'retired' ? 'Restore as a new revision' : 'Edit as a new revision' }}</a>
     @elseif ($mine && $latest && $latest->id !== $version->id && $latest->status !== 'pending')
         <a href="{{ route('catalogue.questions.edit', $latest) }}" class="btn btn-outline-primary">Edit latest version</a>
-    @endif
-    @if ($mine)
-        <a href="{{ route('catalogue.questions.create', ['translation_of_id' => $version->catalogue_item_id]) }}" class="btn btn-outline-secondary">Create translation</a>
     @endif
     @if ($duplicable)
         <form method="POST" action="{{ route('catalogue.questions.duplicate', $version) }}">
@@ -27,15 +33,16 @@
         </form>
     @endif
 </div>
+@endunless
 @if ($mine && $version->status === 'pending')
-    <p class="alert alert-info">This version is awaiting global review. Withdraw the submission to create a revision now, or wait for the review result.</p>
+    <p class="alert alert-info">This version is awaiting global review.@unless ($destinationEvent) Withdraw the submission to create a revision now, or wait for the review result.@endunless</p>
 @elseif ($mine && $version->status === 'retired')
     <p class="alert alert-secondary">This version is retired. Existing events and its historical statistics are preserved.</p>
 @endif
 @if ($history->count() > 1)
     <nav class="d-flex gap-3 flex-wrap mb-3" aria-label="Version history">
         @foreach ($history as $entry)
-            <a href="{{ route('catalogue.show', $entry) }}" @if ($entry->id === $version->id) aria-current="page" @endif>v{{ $entry->revision }} · {{ $entry->status }}</a>
+            <a href="{{ route('catalogue.show', ['version' => $entry] + $selectionParameters) }}" @if ($entry->id === $version->id) aria-current="page" @endif>v{{ $entry->revision }} · {{ $entry->status }}</a>
         @endforeach
     </nav>
 @endif
@@ -104,44 +111,39 @@
             <p class="alert alert-warning mb-0 mt-3">The recommended review date has arrived. Check that the question and references are still accurate.</p>
         @endif
     </section>
-    @if ($mine && $translations->isNotEmpty())
-        <section class="module-card mb-4">
-            <h2 class="h5">Related translations</h2>
-            <ul class="mb-0">
-                @foreach ($translations as $translation)
-                    <li class="text-break"><a href="{{ route('catalogue.show', $translation) }}">{{ $translation->language ?? 'Language unspecified' }} · {{ Str::limit($translation->prompt, 160) }}</a> · {{ ucfirst($translation->status) }}</li>
-                @endforeach
-            </ul>
-            @if ($translations->hasPages())
-                <div class="mt-3">{{ $translations->links() }}</div>
-            @endif
-        </section>
-    @endif
 @endunless
 @if ($importable)
     <section class="module-card mb-4">
-        <h2 class="h5">Add to an event</h2>
-        @if ($targets->isEmpty())
+        <h2 class="h5">{{ $destinationEvent ? 'Include in this event' : 'Add to an event' }}</h2>
+        @if (! $destinationEvent && $targets->isEmpty())
             <p class="mb-0">Create a draft event to add a copy of this question.</p>
         @else
             <form method="POST" action="{{ route('catalogue.import', $version) }}" class="d-flex align-items-end gap-2 flex-wrap">
                 @csrf
-                <div class="flex-grow-1">
-                    <label for="destination" class="form-label">Draft event</label>
-                    <select id="destination" name="destination_event_id" class="form-select" required>
-                        <option value="">Choose an event</option>
-                        @foreach ($targets as $target)
-                            <option value="{{ $target->id }}">{{ $target->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <button class="btn btn-primary">Add and edit copy</button>
+                @if ($destinationEvent)
+                    <input type="hidden" name="destination_event_id" value="{{ $destinationEvent->id }}">
+                    <input type="hidden" name="return_to_event" value="1">
+                    <p class="mb-2 flex-grow-1 text-break">Draft event <strong>{{ $destinationEvent->name }}</strong></p>
+                @else
+                    <div class="flex-grow-1">
+                        <label for="destination" class="form-label">Draft event</label>
+                        <select id="destination" name="destination_event_id" class="form-select" required>
+                            <option value="">Choose an event</option>
+                            @foreach ($targets as $target)
+                                <option value="{{ $target->id }}" @selected(old('destination_event_id') === $target->id)>{{ $target->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+                <button class="btn btn-primary">{{ $destinationEvent ? 'Include question' : 'Add and edit copy' }}</button>
             </form>
             <p class="form-text mb-0">Event scoring applies. Changes to the copy leave the catalogue intact.</p>
         @endif
     </section>
+@elseif ($destinationEvent)
+    <p class="alert alert-secondary">This question cannot be included in an event. Choose an active free question from your catalogue or a published free question from the global catalogue.</p>
 @endif
-@if ($mine || $admin)
+@if (! $destinationEvent && ($mine || $admin))
     <form method="POST" class="d-flex gap-2 flex-wrap mb-4" action="{{ route('catalogue.moderate', $version) }}">
         @csrf
         @method('PATCH')

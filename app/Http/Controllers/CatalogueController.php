@@ -13,6 +13,7 @@ use App\Models\TriviaEvent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class CatalogueController extends Controller
@@ -21,6 +22,7 @@ final class CatalogueController extends Controller
     {
         $actor = $request->user();
         abort_unless(QuestionCatalogue::canBrowse($actor), 403);
+        $destinationEvent = $this->destinationEvent($request);
         $filters = $request->validate([
             'scope' => ['sometimes', 'in:mine,global,review'],
             'q' => ['nullable', 'string', 'max:120'],
@@ -77,6 +79,8 @@ final class CatalogueController extends Controller
             'scope' => $scope,
             'playing' => $playing,
             'filters' => $filters,
+            'destinationEvent' => $destinationEvent,
+            'selectionParameters' => $destinationEvent ? ['destination_event_id' => $destinationEvent->id] : [],
             'summaries' => $statistics->forList($visible),
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -85,24 +89,13 @@ final class CatalogueController extends Controller
     {
         $actor = $request->user();
         QuestionCatalogue::authorizeView($actor, $version);
+        $destinationEvent = $this->destinationEvent($request);
         $mine = $actor->id === $version->item->owner_id;
         $locked = QuestionCatalogue::locked($actor, $version);
         $drafts = $actor->is_system_owner ? TriviaEvent::query() : $actor->hostedEvents();
         $importable = $version->status !== 'retired' && $version->access === 'free' && ($version->status === 'published' || $mine);
         $history = $mine ? $version->item->versions()->orderByDesc('revision')->get(['id', 'revision', 'status']) : collect();
         $latest = $history->first();
-        $translations = collect();
-        if ($mine) {
-            $translations = QuestionCatalogue::latestOwned($actor)
-                ->where('catalogue_item_id', '!=', $version->catalogue_item_id)
-                ->where(function ($query) use ($version): void {
-                    $query->where('translation_of_id', $version->catalogue_item_id);
-                    if ($version->translation_of_id !== null) {
-                        $query->orWhere('catalogue_item_id', $version->translation_of_id)
-                            ->orWhere('translation_of_id', $version->translation_of_id);
-                    }
-                })->orderBy('language')->orderBy('id')->paginate(12, ['id', 'prompt', 'language', 'status'], 'translations_page');
-        }
 
         return response()->view('catalogue.show', [
             'version' => $version,
@@ -113,9 +106,10 @@ final class CatalogueController extends Controller
             'latest' => $latest,
             'editable' => $mine && $latest?->id === $version->id && $version->status !== 'pending',
             'duplicable' => ! $locked && ($mine || ($version->access === 'free' && $version->status === 'published')),
-            'translations' => $translations,
             'importable' => $importable,
-            'targets' => $importable ? $drafts->where('trivia_events.state', EventState::Draft->value)
+            'destinationEvent' => $destinationEvent,
+            'selectionParameters' => $destinationEvent ? ['destination_event_id' => $destinationEvent->id] : [],
+            'targets' => $importable && ! $destinationEvent ? $drafts->where('trivia_events.state', EventState::Draft->value)
                 ->orderBy('trivia_events.name')->get(['trivia_events.id', 'trivia_events.name']) : collect(),
             'statistics' => $locked ? null : $statistics->forVersion($version),
         ])->header('Cache-Control', 'private, no-store');
@@ -155,8 +149,16 @@ final class CatalogueController extends Controller
 
     public function import(Request $request, CatalogueVersion $version, QuestionCatalogue $catalogue): RedirectResponse
     {
-        $data = $request->validate(['destination_event_id' => ['required', 'uuid']]);
+        $data = $request->validate([
+            'destination_event_id' => ['required', 'uuid'],
+            'return_to_event' => ['sometimes', 'boolean'],
+        ]);
         $question = $catalogue->import($request->user(), $version, $data['destination_event_id']);
+
+        if ($data['return_to_event'] ?? false) {
+            return redirect()->route('events.questions.index', $question->trivia_event_id)
+                ->with('status', 'Included from the catalogue. Edits here affect this event only.');
+        }
 
         return redirect()->route('events.questions.edit', [$question->trivia_event_id, $question])
             ->with('status', 'Added to your draft. Edits here affect this event only.');
@@ -173,5 +175,20 @@ final class CatalogueController extends Controller
         }
 
         return redirect()->route('catalogue.index')->with('status', 'Catalogue status updated.');
+    }
+
+    private function destinationEvent(Request $request): ?TriviaEvent
+    {
+        $data = $request->validate(['destination_event_id' => ['nullable', 'uuid']]);
+        $eventId = $data['destination_event_id'] ?? null;
+        if ($eventId === null) {
+            return null;
+        }
+
+        $event = TriviaEvent::query()->findOrFail($eventId);
+        Gate::forUser($request->user())->authorize('manage', $event);
+        abort_unless($event->state === EventState::Draft, 422, 'Choose a draft event to include catalogue questions.');
+
+        return $event;
     }
 }

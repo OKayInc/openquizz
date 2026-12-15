@@ -247,8 +247,7 @@ final class ManageCatalogue
         $item = $this->createItem($actor, $key);
         $version = $item->versions()->make();
         foreach (CatalogueMetadata::FIELDS as $field) {
-            // A duplicate has its own identity. Translation links are selected explicitly.
-            $version->{$field} = $field === 'translation_of_id' ? null : $source->getRawOriginal($field);
+            $version->{$field} = $source->getRawOriginal($field);
         }
         $version->revision = 1;
         $version->status = 'private';

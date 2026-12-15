@@ -2,7 +2,6 @@
 
 namespace App\Domain\Questions;
 
-use App\Models\CatalogueItem;
 use App\Models\CatalogueVersion;
 use App\Models\User;
 use Illuminate\Support\Facades\Validator;
@@ -12,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 final class CatalogueMetadata
 {
     public const FIELDS = [
-        'category', 'subcategory', 'tags', 'difficulty', 'language', 'translation_of_id',
+        'category', 'subcategory', 'tags', 'difficulty', 'language',
         'audience', 'education_level', 'country', 'geographic_relevance',
         'source', 'supporting_references', 'licence', 'copyright', 'access',
         'recommended_correct_points', 'recommended_incorrect_penalty',
@@ -21,6 +20,10 @@ final class CatalogueMetadata
 
     public static function validate(User $actor, array $input, ?CatalogueVersion $previous = null): array
     {
+        Validator::make($input, ['translation_of_id' => ['prohibited']], [
+            'translation_of_id.prohibited' => 'Translation links are no longer supported. Reload the editor and save the question again.',
+        ])->validate();
+
         $values = array_intersect_key($input, array_flip(self::FIELDS));
         foreach ($values as &$value) {
             if (is_string($value)) {
@@ -37,7 +40,6 @@ final class CatalogueMetadata
             'tags' => ['nullable', 'string', 'max:255'],
             'difficulty' => ['nullable', 'in:easy,medium,hard'],
             'language' => ['nullable', 'string', 'max:35', 'regex:/\A[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*\z/'],
-            'translation_of_id' => ['nullable', 'uuid'],
             'audience' => ['nullable', 'string', 'max:255'],
             'education_level' => ['nullable', 'string', 'max:120'],
             'country' => ['nullable', 'string', 'size:2', 'regex:/\A[a-zA-Z]{2}\z/'],
@@ -69,12 +71,6 @@ final class CatalogueMetadata
         }
         if ($data['valid_from'] !== null && $data['valid_until'] !== null && $data['valid_until'] < $data['valid_from']) {
             throw ValidationException::withMessages(['valid_until' => 'The end date must be on or after the start date.']);
-        }
-        if ($data['translation_of_id'] !== null) {
-            $related = CatalogueItem::query()->where('owner_id', $actor->id)->find($data['translation_of_id']);
-            if ($related === null || $related->id === $previous?->catalogue_item_id) {
-                throw ValidationException::withMessages(['translation_of_id' => 'Choose another question from your own catalogue as the related translation.']);
-            }
         }
         if ($data['country'] !== null) {
             $data['country'] = strtoupper($data['country']);
