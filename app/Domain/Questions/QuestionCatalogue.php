@@ -23,7 +23,7 @@ final class QuestionCatalogue
 {
     public static function canBrowse(User $user): bool
     {
-        return $user->hasVerifiedEmail() && ($user->is_system_owner || $user->hostedEvents()->exists());
+        return $user->hasVerifiedEmail() && ($user->is_system_owner || $user->can_create_events || $user->hostedEvents()->exists());
     }
 
     public static function playing(User $user): bool
@@ -73,16 +73,26 @@ final class QuestionCatalogue
 
         $written = [];
         try {
-            return DB::transaction(function () use ($actor, $event, $question, $data, &$written): CatalogueVersion {
+            return DB::transaction(function () use ($actor, $event, $question, $data, $input, &$written): CatalogueVersion {
                 $event = TriviaEvent::query()->lockForUpdate()->findOrFail($event->id);
                 $actor = $actor->fresh();
                 PlayRules::authorizeHost($actor, $event);
                 $source = $event->questions()->with(['category', 'images', 'options'])->findOrFail($question);
+                $metadata = null;
                 // Retrying the same save must not create another item and duplicate
                 // its files, even when saving from a read-only event.
                 if (! isset($data['previous_id'])) {
-                    ksort($data);
-                    $key = hash('sha256', serialize([$actor->id, $source->id, $data]));
+                    $metadata = CatalogueMetadata::validate($actor, $input);
+                    // Keep the pre-authoring key for existing event forms, so
+                    // retrying a save across an upgrade preserves its identity.
+                    $request = $data;
+                    foreach (array_diff(CatalogueMetadata::FIELDS, ['category', 'difficulty', 'tags', 'source', 'licence', 'access']) as $field) {
+                        if (array_key_exists($field, $input) && $metadata[$field] !== null) {
+                            $request[$field] = $metadata[$field];
+                        }
+                    }
+                    ksort($request);
+                    $key = hash('sha256', serialize([$actor->id, $source->id, $request]));
                     $existing = CatalogueItem::where('owner_id', $actor->id)->where('creation_key', $key)->first();
                     if ($existing) {
                         return $existing->versions()->where('revision', 1)->firstOrFail();
@@ -102,6 +112,12 @@ final class QuestionCatalogue
                     $latest = $item->versions()->orderByDesc('revision')->lockForUpdate()->firstOrFail();
                     abort_if($latest->id !== $previous->id || $latest->status === 'pending', 409, 'Choose the latest version after review.');
                     $revision = $latest->revision + 1;
+                    $preserved = [];
+                    foreach (CatalogueMetadata::FIELDS as $field) {
+                        $preserved[$field] = in_array($field, ['valid_from', 'valid_until', 'review_on'], true)
+                            ? $previous->{$field}?->format('Y-m-d') : $previous->getRawOriginal($field);
+                    }
+                    $metadata = CatalogueMetadata::validate($actor, array_replace($preserved, $input), $previous);
                 } else {
                     $item = new CatalogueItem;
                     $item->owner_id = $actor->id;
@@ -112,12 +128,9 @@ final class QuestionCatalogue
 
                 $version = $item->versions()->make();
                 $version->revision = $revision;
-                $version->category = $data['category'] ?? null;
-                $version->difficulty = $data['difficulty'] ?? null;
-                $version->tags = $data['tags'] ?? null;
-                $version->source = $data['source'] ?? null;
-                $version->licence = $data['licence'] ?? null;
-                $version->access = $data['access'];
+                foreach ($metadata as $field => $value) {
+                    $version->{$field} = $value;
+                }
                 $version->status = 'private';
                 CatalogueSnapshot::capture($source, $version, $written);
                 if ($event->state === EventState::Draft && ($source->catalogue_version_id === null
@@ -146,6 +159,7 @@ final class QuestionCatalogue
                 Gate::forUser($actor)->authorize('manage', $event);
                 self::authorizeView($actor, $version);
                 abort_unless($event->state === EventState::Draft, 422);
+                abort_if($version->status === 'retired', 409, 'Save a new revision before reusing a retired question.');
                 abort_unless($version->access === 'free' && ($version->status === 'published' || $version->item->owner_id === $actor->id), 403);
                 if ($event->questions()->where('catalogue_version_id', $version->id)->exists()) {
                     throw ValidationException::withMessages(['destination_event_id' => 'This version is already in the event. Use Duplicate in the question bank to repeat it.']);
