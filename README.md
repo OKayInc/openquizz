@@ -4,8 +4,9 @@ A self-hosted, open-source trivia system built with Laravel, Blade, Bootstrap 5,
 ordinary JavaScript, Redis, and Laravel Echo/Reverb. MIT licensed.
 
 **M6.2.1 — Manual catalogue management.** Authorized authors can create questions
-directly in the catalogue, manage revisions and media, link translations and
-apply bulk actions. See the [authoring and upgrade guide](docs/M6.2.1.md).
+directly in the catalogue, manage revisions and media, record the original
+language and apply bulk actions. Draft events offer **Include from catalogue**
+alongside **Add question**. See the [authoring and upgrade guide](docs/M6.2.1.md).
 M6.2 also supports global review and importing approved free questions into
 draft events. M6.3 lets players review their own and team results across
 completed events. See the [catalogue and statistics guide](docs/M6.md).

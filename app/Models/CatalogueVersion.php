@@ -31,9 +31,4 @@ class CatalogueVersion extends Model
     {
         return $this->hasMany(CatalogueMedia::class)->orderBy('position');
     }
-
-    public function translationOf(): BelongsTo
-    {
-        return $this->belongsTo(CatalogueItem::class, 'translation_of_id');
-    }
 }

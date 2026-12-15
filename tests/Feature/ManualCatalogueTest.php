@@ -15,6 +15,7 @@ use App\Models\TriviaEvent;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -125,13 +126,12 @@ class ManualCatalogueTest extends TestCase
         ];
     }
 
-    public function test_metadata_translation_and_recommendations_survive_save_without_changing_event_scoring(): void
+    public function test_original_language_metadata_and_recommendations_survive_save_without_changing_event_scoring(): void
     {
-        $english = $this->save(['language' => 'en-CA']);
         $references = "https://example.org/reference-one\nhttps://example.org/reference-two";
         $version = $this->save([
-            'prompt' => 'Quelle est la capitale du Canada ?', 'language' => 'fr-CA',
-            'subcategory' => 'Canadian cities', 'translation_of_id' => $english->catalogue_item_id,
+            'prompt' => 'Quelle est la capitale du Canada ?', 'language' => 'FR-ca',
+            'subcategory' => 'Canadian cities',
             'tags' => 'Canada, cities', 'difficulty' => 'easy', 'audience' => 'Families',
             'education_level' => 'Grade 6', 'country' => 'CA', 'geographic_relevance' => 'Ontario',
             'supporting_references' => $references, 'copyright' => 'Original text by the contributor',
@@ -141,7 +141,7 @@ class ManualCatalogueTest extends TestCase
         ]);
         $this->assertSame('fr-CA', $version->language);
         $this->assertSame('Canadian cities', $version->subcategory);
-        $this->assertSame($english->catalogue_item_id, $version->translation_of_id);
+        $this->assertNull($version->translation_of_id);
         $this->assertSame('Families', $version->audience);
         $this->assertSame('Grade 6', $version->education_level);
         $this->assertSame('CA', $version->country);
@@ -335,15 +335,82 @@ class ManualCatalogueTest extends TestCase
         $this->assertDatabaseCount('catalogue_items', 1);
     }
 
-    public function test_translation_links_are_owned_and_cannot_link_an_item_to_itself(): void
+    public function test_translation_authoring_controls_and_lookup_are_unavailable(): void
     {
-        $foreign = $this->save(['prompt' => 'Foreign private question'], User::factory()->create(['can_create_events' => true]));
-        $this->actingAs($this->author)->postJson(route('catalogue.questions.store'), $this->form(['translation_of_id' => $foreign->catalogue_item_id]))
+        $version = $this->save(['language' => 'en']);
+        foreach ([route('catalogue.questions.create'), route('catalogue.questions.edit', $version)] as $url) {
+            $this->get($url)->assertOk()->assertSee('Original language')
+                ->assertSee('Translation support will be added later.')
+                ->assertDontSee('Related translation')->assertDontSee('data-translation-picker', false)
+                ->assertDontSee('name="translation_of_id"', false);
+        }
+        $this->get(route('catalogue.show', $version))->assertOk()->assertDontSee('Create translation');
+        $this->getJson('/catalogue/translations?q=capital')->assertNotFound();
+        $this->getJson(route('catalogue.questions.create', ['translation_of_id' => $version->catalogue_item_id]))
             ->assertUnprocessable()->assertJsonValidationErrors('translation_of_id');
-        $mine = $this->save(['language' => 'en']);
-        $this->putJson(route('catalogue.questions.update', $mine), $this->revision($mine, ['translation_of_id' => $mine->catalogue_item_id]))
+        $this->assertDatabaseCount('catalogue_items', 1);
+        $this->assertDatabaseCount('catalogue_versions', 1);
+    }
+
+    public function test_translation_fields_are_rejected_without_creating_or_revising_questions(): void
+    {
+        $original = $this->save(['language' => 'en']);
+        $version = $this->save(['language' => 'fr']);
+        $this->postJson(route('catalogue.questions.store'), $this->form(['translation_of_id' => $original->catalogue_item_id]))
             ->assertUnprocessable()->assertJsonValidationErrors('translation_of_id');
-        $this->getJson(route('catalogue.translations', ['q' => 'private']))->assertOk()->assertDontSee('Foreign private question')->assertDontSee($foreign->catalogue_item_id);
+        $this->putJson(route('catalogue.questions.update', $version), $this->revision($version, [
+            'translation_of_id' => $original->catalogue_item_id,
+        ]))->assertUnprocessable()->assertJsonValidationErrors('translation_of_id');
+        $this->assertNull($version->fresh()->translation_of_id);
+        $this->assertDatabaseCount('catalogue_items', 2);
+        $this->assertDatabaseCount('catalogue_versions', 2);
+    }
+
+    public function test_historical_translation_rows_media_and_event_copies_survive_a_new_revision(): void
+    {
+        $original = $this->save(['language' => 'en']);
+        $chunk = fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+        $png = "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 1, 1, 8, 2, 0, 0, 0))
+            .$chunk('IDAT', gzcompress("\x00\xff\x00\x00")).$chunk('IEND', '');
+        $legacy = $this->save([
+            'prompt' => 'Quelle est la capitale du Canada ?', 'language' => 'fr-CA',
+            'question_images' => [UploadedFile::fake()->createWithContent('question.png', $png)],
+        ]);
+        $legacy->forceFill(['translation_of_id' => $original->catalogue_item_id])->save();
+        $attributes = $legacy->fresh()->getAttributes();
+        $image = $legacy->media()->sole();
+        $event = TriviaEvent::factory()->create(['created_by' => $this->author->id]);
+        $eventQuestion = app(QuestionCatalogue::class)->import($this->author, $legacy, $event->id);
+        $eventImage = $eventQuestion->images()->sole();
+
+        $this->get(route('catalogue.show', $legacy))->assertOk()->assertSee('Ottawa')
+            ->assertDontSee('Create translation')->assertDontSee('Related translations');
+        $this->get(route('catalogue.questions.edit', $legacy))->assertOk()->assertSee('fr-CA')
+            ->assertDontSee('name="translation_of_id"', false);
+        $response = $this->put(route('catalogue.questions.update', $legacy), $this->revision($legacy, [
+            'prompt' => 'Quelle ville est la capitale du Canada ?', 'language' => 'fr-CA',
+            'prompt_image_ids' => [$image->id],
+        ]))->assertSessionHasNoErrors()->assertRedirect();
+        $next = CatalogueVersion::findOrFail(basename($response->headers->get('Location')));
+
+        $this->assertSame($attributes, $legacy->fresh()->getAttributes());
+        $this->assertSame($image->getAttributes(), $legacy->media()->sole()->getAttributes());
+        $this->assertSame($legacy->catalogue_item_id, $next->catalogue_item_id);
+        $this->assertSame(2, $next->revision);
+        $this->assertSame('fr-CA', $next->language);
+        $this->assertNull($next->translation_of_id);
+        $this->assertSame($legacy->snapshot, $next->snapshot);
+        $this->assertSame($image->sha256, $next->media()->sole()->sha256);
+        $this->assertNotSame($image->path, $next->media()->sole()->path);
+        $this->assertSame($legacy->id, $eventQuestion->fresh()->catalogue_version_id);
+        $this->assertSame('Quelle est la capitale du Canada ?', $eventQuestion->fresh()->prompt);
+        $this->assertSame($eventImage->getAttributes(), $eventQuestion->images()->sole()->getAttributes());
+        Storage::disk(QuestionMedia::DISK)->assertExists([$image->path, $next->media()->sole()->path, $eventImage->path]);
+        $this->get(route('catalogue.show', $legacy))->assertOk()->assertSee('v2');
+
+        $duplicate = app(ManageCatalogue::class)->duplicate($this->author, $legacy, (string) Str::uuid7());
+        $this->assertNull($duplicate->translation_of_id);
+        $this->assertSame($original->catalogue_item_id, $legacy->fresh()->translation_of_id);
     }
 
     public function test_duplicate_creates_an_independent_private_item_with_sources_and_no_statistics(): void

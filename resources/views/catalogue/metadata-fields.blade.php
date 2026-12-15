@@ -17,8 +17,8 @@
             </select>
         </div>
         <div class="col-md-6">
-            <label for="language" class="form-label">Language code</label>
-            <input id="language" name="language" class="form-control" maxlength="35" list="catalogue-languages" placeholder="en, fr, es or en-CA" value="{{ $field('language') }}">
+            <label for="language" class="form-label">Original language</label>
+            <input id="language" name="language" class="form-control" maxlength="35" list="catalogue-languages" aria-describedby="original-language-help" placeholder="en, fr, es or en-CA" value="{{ $field('language') }}">
             <datalist id="catalogue-languages">
                 <option value="en">English</option>
                 <option value="fr">French</option>
@@ -26,6 +26,7 @@
                 <option value="en-CA">Canadian English</option>
                 <option value="fr-CA">Canadian French</option>
             </datalist>
+            <p id="original-language-help" class="form-text mb-0">Optional. The language in which this question was written. Translation support will be added later.</p>
         </div>
         @foreach (['audience' => ['Intended audience', 255, 'Families, adults, secondary students'], 'education_level' => ['Educational level', 120, 'Grade 6'], 'country' => ['Country code', 2, 'CA'], 'geographic_relevance' => ['Geographical relevance', 255, 'Ontario, Canada']] as $name => [$label, $limit, $example])
             <div class="col-md-6">
@@ -33,26 +34,6 @@
                 <input id="{{ $name }}" name="{{ $name }}" class="form-control" maxlength="{{ $limit }}" placeholder="{{ $example }}" value="{{ $field($name) }}">
             </div>
         @endforeach
-    </div>
-    <div class="mt-4" data-translation-picker data-search-url="{{ route('catalogue.translations') }}" data-exclude-item="{{ $version?->catalogue_item_id }}">
-        <h3 class="h6">Related translation</h3>
-        <input type="hidden" name="translation_of_id" value="{{ $translation?->catalogue_item_id ?? '' }}" data-translation-id>
-        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-            <span class="text-break" data-translation-label>{{ $translation ? Str::limit($translation->prompt, 140).' · '.($translation->language ?? 'Language unspecified') : 'No related translation selected.' }}</span>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-translation-clear hidden>Remove link</button>
-        </div>
-        <div data-translation-search-controls hidden>
-            <label for="translation-search" class="form-label">Find another question in your catalogue</label>
-            <div class="d-flex gap-2">
-                <input id="translation-search" type="search" class="form-control" maxlength="120" data-translation-query autocomplete="off">
-                <button type="button" class="btn btn-outline-secondary" data-translation-search>Search</button>
-            </div>
-            <p class="small text-secondary mt-2 mb-0" role="status" aria-live="polite" data-translation-status></p>
-            <ul class="list-group mt-2" data-translation-results></ul>
-            <button type="button" class="btn btn-outline-secondary btn-sm mt-2" data-translation-more hidden>Load more</button>
-        </div>
-        <p class="form-text mb-0">Link versions written in different languages. Each question keeps its own answer key and gameplay statistics.</p>
-        <noscript><p class="form-text">To link a new translation, open the original question’s preview and choose Create translation.</p></noscript>
     </div>
 </section>
 

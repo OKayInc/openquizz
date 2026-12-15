@@ -12,7 +12,11 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <h2 class="h4 mb-0">Questions ({{ $questions->total() }})</h2>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{{ route('catalogue.index') }}" class="btn btn-outline-primary">Question catalogue</a>
+            @if ($draft)
+                <a href="{{ route('catalogue.index', ['destination_event_id' => $event->id]) }}" class="btn btn-outline-primary">Include from catalogue</a>
+            @else
+                <a href="{{ route('catalogue.index') }}" class="btn btn-outline-primary">Question catalogue</a>
+            @endif
             <a href="{{ route('events.preview', $event) }}" class="btn btn-outline-primary">Audience preview</a>
             <a href="{{ route('events.publication.review', $event) }}" class="btn btn-outline-primary">Review &amp; publish</a>
             @if ($draft)

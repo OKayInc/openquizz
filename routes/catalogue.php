@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\Route;
 Route::name('catalogue.')->controller(CatalogueEditorController::class)->group(function (): void {
     Route::get('/catalogue/questions/create', 'create')->name('questions.create');
     Route::post('/catalogue/questions', 'store')->middleware('throttle:30,1')->name('questions.store');
-    Route::get('/catalogue/translations', 'translations')->middleware('throttle:60,1')->name('translations');
     Route::post('/catalogue/bulk', 'bulk')->middleware('throttle:10,1')->name('bulk');
     Route::get('/catalogue/{version}/edit', 'edit')->whereUuid('version')->name('questions.edit');
     Route::put('/catalogue/{version}', 'update')->whereUuid('version')->middleware('throttle:30,1')->name('questions.update');

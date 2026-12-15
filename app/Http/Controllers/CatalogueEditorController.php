@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Domain\Questions\ManageCatalogue;
 use App\Domain\Questions\QuestionCatalogue;
 use App\Models\CatalogueVersion;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -16,12 +15,11 @@ final class CatalogueEditorController extends Controller
     public function create(Request $request): Response
     {
         abort_unless(QuestionCatalogue::canBrowse($request->user()), 403);
-        $data = $request->validate(['translation_of_id' => ['nullable', 'uuid']]);
-        if (isset($data['translation_of_id'])) {
-            abort_unless(QuestionCatalogue::latestOwned($request->user())->where('catalogue_item_id', $data['translation_of_id'])->exists(), 404);
-        }
+        $request->validate(['translation_of_id' => ['prohibited']], [
+            'translation_of_id.prohibited' => 'Translation links are no longer supported. Reload the editor and save the question again.',
+        ]);
 
-        return $this->form($request);
+        return $this->form();
     }
 
     public function store(Request $request, ManageCatalogue $catalogue): RedirectResponse
@@ -36,7 +34,7 @@ final class CatalogueEditorController extends Controller
     {
         ManageCatalogue::authorizeEdit($request->user(), $version);
 
-        return $this->form($request, $version);
+        return $this->form($version);
     }
 
     public function update(Request $request, CatalogueVersion $version, ManageCatalogue $catalogue): RedirectResponse
@@ -81,45 +79,12 @@ final class CatalogueEditorController extends Controller
         return redirect()->route('catalogue.index')->with('status', $count.' '.Str::plural('question', $count).' '.$message.'.');
     }
 
-    public function translations(Request $request): JsonResponse
+    private function form(?CatalogueVersion $version = null): Response
     {
-        abort_unless(QuestionCatalogue::canBrowse($request->user()), 403);
-        $data = $request->validate([
-            'q' => ['nullable', 'string', 'max:120'],
-            'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
-            'exclude_item_id' => ['nullable', 'uuid'],
-        ]);
-        $query = QuestionCatalogue::latestOwned($request->user());
-        if (isset($data['exclude_item_id'])) {
-            $query->where('catalogue_item_id', '!=', $data['exclude_item_id']);
-        }
-        if (isset($data['q'])) {
-            $query->whereLike('prompt', '%'.$data['q'].'%');
-        }
-        $results = $query->orderByDesc('updated_at')->orderByDesc('id')->paginate(20, ['id', 'catalogue_item_id', 'prompt', 'language']);
-
-        return response()->json([
-            'results' => $results->getCollection()->map(fn (CatalogueVersion $version) => [
-                'id' => $version->catalogue_item_id,
-                'label' => Str::limit($version->prompt, 140).' · '.($version->language ?? 'Language unspecified'),
-            ]),
-            'next_page' => $results->hasMorePages() ? $results->currentPage() + 1 : null,
-        ])->header('Cache-Control', 'private, no-store');
-    }
-
-    private function form(Request $request, ?CatalogueVersion $version = null): Response
-    {
-        $relation = old('translation_of_id', $request->input('translation_of_id', $version?->translation_of_id));
-        $translation = is_string($relation) && Str::isUuid($relation)
-            ? QuestionCatalogue::latestOwned($request->user())->where('catalogue_item_id', $relation)
-                ->first(['id', 'catalogue_item_id', 'prompt', 'language'])
-            : null;
-
         return response()->view('catalogue.form', [
             'version' => $version?->load('media'),
             'fingerprint' => $version ? ManageCatalogue::fingerprint($version) : null,
             'submissionKey' => (string) Str::uuid7(),
-            'translation' => $translation,
         ])->header('Cache-Control', 'private, no-store');
     }
 }
