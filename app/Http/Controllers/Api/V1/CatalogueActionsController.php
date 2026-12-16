@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Domain\Questions\CatalogueDuplicateCheck;
 use App\Domain\Questions\CatalogueReviews;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireCatalogueApiScope;
 use App\Http\Resources\CatalogueApiResources;
 use App\Http\Support\CatalogueApiRequest;
 use App\Models\CatalogueReviewRequest;
@@ -27,7 +28,7 @@ final class CatalogueActionsController extends Controller
 
     public function requestReview(Request $request, CatalogueReviews $reviews): JsonResponse
     {
-        $data = CatalogueApiRequest::input($request, ['target_type', 'target_id', 'checks', 'submission_key']);
+        $data = CatalogueApiRequest::input($request, ['target_type', 'target_id', 'checks', 'submission_key', 'provider_id', 'reference_text']);
         $data['submission_key'] = CatalogueApiRequest::submission($request);
         $review = $reviews->request($request->user(), $request->attributes->get('catalogue_api_token'), $data);
 
@@ -54,5 +55,44 @@ final class CatalogueActionsController extends Controller
         $review = CatalogueReviewRequest::query()->where('user_id', $request->user()->id)->findOrFail($review);
 
         return response()->json(['data' => CatalogueReviews::receipt($review)]);
+    }
+
+    public function reviewResult(Request $request, string $review, CatalogueReviews $reviews): JsonResponse
+    {
+        CatalogueApiRequest::input($request, []);
+        $review = CatalogueReviewRequest::query()->where('user_id', $request->user()->id)->findOrFail($review);
+        $scope = $review->import_item_id === null ? 'catalogue:read' : 'imports:read';
+
+        // Review receipts do not grant access to the source answers or proposed replacements.
+        return app(RequireCatalogueApiScope::class)->handle($request,
+            fn (Request $authorized): JsonResponse => response()->json(['data' => $reviews->details($authorized->user(), $review)]), $scope);
+    }
+
+    public function startReview(Request $request, string $review, CatalogueReviews $reviews): JsonResponse
+    {
+        CatalogueApiRequest::input($request, []);
+        $review = CatalogueReviewRequest::query()->where('user_id', $request->user()->id)->findOrFail($review);
+        $review = $reviews->start($request->user(), $review, $request->attributes->get('catalogue_api_token'));
+
+        return response()->json(['data' => CatalogueReviews::receipt($review)], 202);
+    }
+
+    public function cancelReview(Request $request, string $review, CatalogueReviews $reviews): JsonResponse
+    {
+        CatalogueApiRequest::input($request, []);
+        $review = CatalogueReviewRequest::query()->where('user_id', $request->user()->id)->findOrFail($review);
+        $review = $reviews->cancel($request->user(), $review, $request->attributes->get('catalogue_api_token'));
+
+        return response()->json(['data' => CatalogueReviews::receipt($review)]);
+    }
+
+    public function reviewGraphic(Request $request, string $review, CatalogueReviews $reviews): JsonResponse
+    {
+        $data = CatalogueApiRequest::input($request, ['prompt', 'submission_key']);
+        $data['submission_key'] = CatalogueApiRequest::submission($request);
+        $review = CatalogueReviewRequest::query()->where('user_id', $request->user()->id)->findOrFail($review);
+        $review = $reviews->generateGraphic($request->user(), $review, $data, $request->attributes->get('catalogue_api_token'));
+
+        return response()->json(['data' => CatalogueReviews::receipt($review)], 202);
     }
 }

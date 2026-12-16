@@ -16,7 +16,7 @@ use SensitiveParameter;
 use Throwable;
 
 /** Fixed-origin, one-request generation. The caller owns scheduling and persistence. */
-final class OpenAiProvider implements GenerationCatalogueProvider
+final class OpenAiProvider implements GenerationCatalogueProvider, ReviewCatalogueProvider
 {
     public const ENDPOINT = 'https://api.openai.com/v1/responses';
 
@@ -50,7 +50,17 @@ final class OpenAiProvider implements GenerationCatalogueProvider
 
     public function capabilities(): array
     {
-        return [ProviderCapability::Generation];
+        return [ProviderCapability::Generation, ProviderCapability::Review, ProviderCapability::FactCheck, ProviderCapability::Graphics];
+    }
+
+    public function review(#[SensitiveParameter] array $context, #[SensitiveParameter] array $settings, string $requestId): ReviewResult
+    {
+        return app(OpenAiReviewProvider::class)->review($context, $settings, $requestId);
+    }
+
+    public function generateGraphic(#[SensitiveParameter] string $prompt, #[SensitiveParameter] array $settings, string $requestId): ReviewGraphicResult
+    {
+        return app(OpenAiReviewProvider::class)->generateGraphic($prompt, $settings, $requestId);
     }
 
     public function requiresEnrichment(): bool

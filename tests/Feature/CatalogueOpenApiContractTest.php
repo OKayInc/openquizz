@@ -54,7 +54,7 @@ class CatalogueOpenApiContractTest extends TestCase
         sort($implementedScopes);
         sort($documentedScopes);
         $this->assertSame($implementedScopes, $documentedScopes);
-        $this->assertCount(8, $documentedScopes);
+        $this->assertCount(9, $documentedScopes);
     }
 
     public function test_local_schema_references_resolve_and_private_generation_fields_are_separate(): void

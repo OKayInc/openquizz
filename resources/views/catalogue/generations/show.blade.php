@@ -68,5 +68,5 @@
     <h2 class="h4">Your generation brief</h2>
     @include('catalogue.generations.brief-summary', ['brief' => $generation->input])
 </section>
-<p class="alert alert-info">Generation produces draft content. Questions and graphics suggestions remain private and require the later AI validation and human acceptance workflow. Creating a request does not publish questions or change event statistics.</p>
+<p class="alert alert-info">Generation produces draft content. Questions and graphics suggestions remain private until AI review and your acceptance. Open a staged question to request its review. Creating a request does not publish questions or change event statistics.</p>
 @endsection

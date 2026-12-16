@@ -7,6 +7,7 @@ use App\Domain\Identity\CatalogueOAuth;
 use App\Domain\Questions\CatalogueAiSettings;
 use App\Domain\Questions\CatalogueGenerations;
 use App\Domain\Questions\CatalogueImports;
+use App\Domain\Questions\CatalogueReviews;
 use App\Domain\Questions\ManageCatalogue;
 use App\Domain\Questions\Providers\OpenAiProvider;
 use App\Domain\Questions\QuestionCatalogue;
@@ -257,6 +258,44 @@ class CatalogueMcpTest extends TestCase
         $active = app(CatalogueApiTokens::class)->authenticate($tokens['access_token'], CatalogueOAuth::resource());
         $service->revokeGrant($author, CatalogueOAuthGrant::query()->findOrFail($active->oauth_grant_id));
         $this->rpc('tools/list', token: $tokens['access_token'])->assertUnauthorized();
+    }
+
+    public function test_review_results_request_source_read_consent_and_paid_review_requires_its_own_scope(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $author = User::factory()->create(['can_create_events' => true]);
+        $version = app(ManageCatalogue::class)->save($author, null, [
+            'prompt' => 'Which answer is private?', 'answer_type' => 'text', 'exact_answer' => 'Private review answer',
+            'submission_key' => (string) Str::uuid7(),
+        ]);
+        $credential = app(CatalogueApiTokens::class)->issue($author, ['name' => 'Review fixture', 'scopes' => ['reviews:request']]);
+        $review = app(CatalogueReviews::class)->request($author, $credential->token, [
+            'target_type' => 'catalogue_version', 'target_id' => $version->id, 'submission_key' => (string) Str::uuid7(),
+        ]);
+        $oauth = app(CatalogueOAuth::class);
+        $registered = $oauth->createClient($owner, [
+            'name' => 'Review consent fixture', 'redirect_uris' => ['https://chat.example.test/callback'],
+            'scopes' => ['reviews:request', 'catalogue:read', 'reviews:write'], 'submission_id' => (string) Str::uuid7(),
+        ], 'password');
+        $verifier = Str::random(64);
+        $code = $oauth->approve($author, [
+            'response_type' => 'code', 'client_id' => $registered['client']->id, 'redirect_uri' => 'https://chat.example.test/callback',
+            'resource' => CatalogueOAuth::resource(), 'scope' => 'reviews:request', 'state' => Str::random(40),
+            'code_challenge_method' => 'S256', 'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='),
+        ]);
+        $tokens = $oauth->exchange($registered['client'], ['grant_type' => 'authorization_code', 'code' => $code,
+            'code_verifier' => $verifier, 'redirect_uri' => 'https://chat.example.test/callback', 'resource' => CatalogueOAuth::resource()]);
+        $this->callTool('question_review', ['review' => $review->id], $tokens['access_token'])->assertOk()
+            ->assertJsonPath('result.isError', false)->assertDontSee('Private review answer');
+        foreach (['question_review_result' => 'catalogue:read', 'start_question_review' => 'reviews:write'] as $tool => $scope) {
+            $response = $this->callTool($tool, ['review' => $review->id], $tokens['access_token'])->assertOk()
+                ->assertJsonPath('result.isError', true)->assertJsonPath('result.structuredContent.status', 403)
+                ->assertDontSee('Private review answer');
+            $this->assertSame([CatalogueOAuth::challenge($scope, 'insufficient_scope')], $response->json('result._meta')['mcp/www_authenticate']);
+        }
+        Queue::assertNothingPushed();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('catalogue_review_calls', 0);
     }
 
     public function test_oauth_native_generation_calls_the_provider_once_and_expired_access_pauses_new_work(): void

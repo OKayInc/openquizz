@@ -251,7 +251,7 @@ final class CatalogueImports
             $provider = $this->registry->get($batch->provider_id);
             $this->settings->enabled($provider, true);
             if ($batch->requires_enrichment || $item->requires_enrichment || $provider->requiresEnrichment()) {
-                throw ValidationException::withMessages(['item' => 'This source requires AI enrichment and review. That workflow is planned for M6.2.4–M6.2.5; the question must remain staged.']);
+                throw ValidationException::withMessages(['item' => 'This source requires a completed AI review and human acceptance. Open its AI review before saving it into the catalogue.']);
             }
             if ($batch->status !== 'complete' || $item->status !== 'pending_review' || $item->duplicate_of_id !== null || $item->validation_errors !== []) {
                 throw ValidationException::withMessages(['item' => 'Only a valid question awaiting review in a completed import can be saved.']);

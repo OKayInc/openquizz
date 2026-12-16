@@ -65,7 +65,7 @@
             <h2 class="h4">Open Trivia Database</h2>
             @php($remote = $providers['opentdb'] ?? null)
             <p>Fetch multiple-choice or true/false questions with their original answers, category, difficulty estimate, and reuse terms.</p>
-            <p class="alert alert-info">AI review is planned for M6.2.4–M6.2.5. These imports stay <strong>Awaiting AI review</strong> and cannot yet be added to the catalogue. Importing now preserves the source for that later review.</p>
+            <p class="alert alert-info">These imports start as <strong>Awaiting AI review</strong>. Request a review for each draft, inspect the proposed improvements, and accept the final question into your private catalogue. Original sources and reuse terms are preserved.</p>
             @if (! ($remote['enabled'] ?? false))
                 <p class="alert alert-secondary">Open Trivia Database imports are disabled. A system owner can enable this provider in Manage providers.</p>
             @endif

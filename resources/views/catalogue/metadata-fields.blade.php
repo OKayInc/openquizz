@@ -28,7 +28,7 @@
             </datalist>
             <p id="original-language-help" class="form-text mb-0">Optional. The language in which this question was written. Translation support will be added later.</p>
         </div>
-        @include('questions.classification-fields', ['classificationSource' => $version])
+        @include('questions.classification-fields', ['classificationSource' => $classificationSource ?? $version])
         <div class="col-md-6">
             <label for="geographic-relevance" class="form-label">Geographical relevance</label>
             <input id="geographic-relevance" name="geographic_relevance" class="form-control" maxlength="255" placeholder="Ontario, Canada" value="{{ $field('geographic_relevance') }}">

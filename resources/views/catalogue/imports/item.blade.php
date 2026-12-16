@@ -7,8 +7,8 @@
     <span class="badge text-bg-secondary">{{ $itemStatuses[$item->status] ?? $item->status }}</span>
 </div>
 <p class="text-secondary text-break">{{ $provider['name'] ?? $batch->provider_id }} · Row {{ $item->position }}</p>
-@if ($batch->requires_enrichment)
-    <p class="alert alert-info">Awaiting AI review. This is a normalized source preview; no AI polishing or fact-checking has been performed. AI review is planned for M6.2.4–M6.2.5, and this question cannot enter the catalogue until that review is completed.</p>
+@if ($batch->requires_enrichment && $item->status !== 'imported')
+    <p class="alert alert-info">Awaiting AI review. This is a normalized source preview. Request an AI review, inspect the findings and accept the final question before adding it to your catalogue.</p>
 @else
     <p>Compare the candidate with its source. Check the answer, wording, and reuse terms before accepting it. Structural validation does not establish factual accuracy.</p>
 @endif
@@ -20,7 +20,7 @@
                 <li class="text-break">{{ $message }}</li>
             @endforeach
         </ul>
-        <p class="mt-2 mb-0">Correct these fields in your source file and upload it again. This original record is preserved.</p>
+        <p class="mt-2 mb-0">Request an AI review to propose corrections, or correct the source file and upload it again. This original record is preserved.</p>
     </div>
 @endif
 @if ($item->status === 'imported' && $item->catalogue_version_id)
@@ -93,6 +93,12 @@
     </div>
 </div>
 @if (! $playing && ! in_array($item->status, ['imported', 'rejected'], true))
+    @if (in_array($item->status, ['pending_ai', 'pending_review', 'invalid'], true))
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <a class="btn btn-primary" href="{{ route('catalogue.reviews.create', ['target_type' => 'import_item', 'target_id' => $item->id]) }}">Request AI review</a>
+            <a class="btn btn-outline-secondary" href="{{ route('catalogue.reviews.index') }}">View my AI reviews</a>
+        </div>
+    @endif
     <form method="POST" action="{{ route('catalogue.imports.actions', $batch) }}" class="d-flex flex-wrap gap-2">
         @csrf
         <input type="hidden" name="from_item" value="1">

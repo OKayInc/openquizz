@@ -16,6 +16,9 @@
 <div class="d-flex flex-wrap gap-2 mb-4">
     @if ($editable)
         <a href="{{ route('catalogue.questions.edit', $version) }}" class="btn btn-primary">{{ $version->status === 'retired' ? 'Restore as a new revision' : 'Edit as a new revision' }}</a>
+        @if ($version->status !== 'retired' && ! \App\Domain\Questions\QuestionCatalogue::playing(request()->user()))
+            <a href="{{ route('catalogue.reviews.create', ['target_type' => 'catalogue_version', 'target_id' => $version->id]) }}" class="btn btn-outline-primary">Request AI review</a>
+        @endif
     @elseif ($mine && $latest && $latest->id !== $version->id && $latest->status !== 'pending')
         <a href="{{ route('catalogue.questions.edit', $latest) }}" class="btn btn-outline-primary">Edit latest version</a>
     @endif

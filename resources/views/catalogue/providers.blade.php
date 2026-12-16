@@ -5,7 +5,7 @@
 <h1 class="h2 my-4">Catalogue providers</h1>
 @include('catalogue.imports.navigation')
 <p>Enable the import formats and sources available to authors. These settings apply to future import work and catalogue acceptance; existing private import records remain available to their authors.</p>
-<p class="alert alert-info">Open Trivia Database and AI-generated questions require the M6.2.5 AI review workflow before catalogue acceptance. Enabling a provider allows staging only.</p>
+<p class="alert alert-info">Open Trivia Database and AI-generated questions require AI review and human acceptance before entering the catalogue. <a href="{{ route('catalogue.review-providers.index') }}">Configure review processing</a> separately from importing or generating drafts.</p>
 <div class="row g-4">
     @foreach ($providers as $provider)
         @php($hasOldInput = old('provider_id') === $provider['id'])
@@ -21,7 +21,7 @@
                     <p class="small">Accepted files: {{ implode(', ', array_map(fn ($extension) => '.'.$extension, $provider['extensions'])) }} · Up to {{ $provider['config']['max_file_kib'] ?? 2048 }} KiB per file</p>
                 @endif
                 @if ($provider['requires_enrichment'])
-                    <p class="small text-secondary">Imported questions wait for AI review. They cannot be accepted into the catalogue yet.</p>
+                    <p class="small text-secondary">Imported questions wait for AI review and your acceptance before entering the catalogue.</p>
                 @endif
                 @if ($provider['generation'] ?? false)
                     <a class="btn btn-primary" href="{{ route('catalogue.ai-providers.index') }}">Configure AI account, model and limits</a>

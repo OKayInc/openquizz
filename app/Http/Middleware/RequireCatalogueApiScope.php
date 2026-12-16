@@ -21,7 +21,7 @@ final class RequireCatalogueApiScope
     {
         $token = $request->attributes->get('catalogue_api_token');
         abort_unless($token instanceof CatalogueApiToken, 401);
-        if (! $request->isMethodSafe() && array_intersect($scopes, ['catalogue:write', 'imports:write', 'reviews:request', 'generation:write']) !== []) {
+        if (! $request->isMethodSafe() && array_intersect($scopes, ['catalogue:write', 'imports:write', 'reviews:request', 'reviews:write', 'generation:write']) !== []) {
             try {
                 return DB::transaction(function () use ($request, $next, $scopes, $token): Response {
                     // Credential revocation and password/email changes use this same user lock.
@@ -42,7 +42,7 @@ final class RequireCatalogueApiScope
                     $request->attributes->set('catalogue_api_token', $fresh);
                     $request->setUserResolver(fn () => $user);
                     abort_unless(QuestionCatalogue::canBrowse($user) && ! QuestionCatalogue::playing($user), 403);
-                    $this->authorize($fresh, $scopes);
+                    $this->authorize($request, $fresh, $scopes);
 
                     $response = $next($request);
                     // The routing pipeline renders controller exceptions before returning here.
@@ -61,14 +61,15 @@ final class RequireCatalogueApiScope
                 return $exception->getResponse();
             }
         }
-        $this->authorize($token, $scopes);
+        $this->authorize($request, $token, $scopes);
 
         return $next($request);
     }
 
-    private function authorize(CatalogueApiToken $token, array $scopes): void
+    private function authorize(Request $request, CatalogueApiToken $token, array $scopes): void
     {
         foreach ($scopes as $scope) {
+            $request->attributes->set('catalogue_required_scope', $scope);
             abort_unless($token->permits($scope), 403, 'The credential does not grant the required scope.');
         }
     }

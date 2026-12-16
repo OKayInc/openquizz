@@ -3,9 +3,9 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "OpenQuizz catalogue integration API",
-    "version": "1.1.0",
-    "summary": "M6.2.4 scoped integration API for private catalogue authoring, imports, queued AI generation and schedules.",
-    "description": "Obtain a scoped credential in the signed-in /account/api-tokens page. Send Authorization: Bearer <credential>; session cookies, URL/query credentials, and token body fields do not authenticate this REST API. Credentials are shown once, stored as hashes, individually expiring and revocable. Every call requires a currently verified user with catalogue authority and is forbidden while that user competes in a live or paused event. Every JSON or media response is private/no-store and carries X-Request-Id. The API uses strict documented top-level fields, scoped output projections and per-token/owner/IP rate limits. Typical defaults are 60 requests/minute per token, 120 per owner and 300 per IP; deployment configuration and individual token limits apply. Question and import writes preserve domain validation and remain private. Native AI generation is queued, uses an owner-configured paid provider account, and requires the explicit generation:write scope. Generated and external AI submissions remain pending_ai for the later validation/enrichment and human-acceptance workflow. Graphics requests are suggestions only. API review requests remain durable intent records. Provider secrets, model configuration, publication approval and asserted AI review results cannot be supplied through these endpoints. ChatGPT/MCP authorization is a separate OAuth flow with tokens bound to the /mcp/catalogue resource; those tokens do not authenticate this REST surface."
+    "version": "1.2.0",
+    "summary": "M6.2.5 scoped catalogue authoring, imports, AI generation, review and human acceptance.",
+    "description": "Obtain a scoped credential in the signed-in /account/api-tokens page. Send Authorization: Bearer <credential>; session cookies, URL/query credentials, and token body fields do not authenticate this REST API. Credentials are shown once, stored as hashes, individually expiring and revocable. Every call requires a currently verified user with catalogue authority and is forbidden while that user competes in a live or paused event. Every JSON or media response is private/no-store and carries X-Request-Id. The API uses strict documented top-level fields, scoped output projections and per-token/owner/IP rate limits. Typical defaults are 60 requests/minute per token, 120 per owner and 300 per IP; deployment configuration and individual token limits apply. Question and import writes preserve domain validation and remain private. Native AI generation is queued, uses an owner-configured paid provider account, and requires the explicit generation:write scope. Generated and external AI submissions remain pending_ai until AI review and human acceptance. Review requests record intent without spending; explicit review starts and optional illustration generation require reviews:write. Review results additionally require source read permission. Human acceptance and global publication approval remain web actions. Provider secrets, model configuration, publication approval and asserted AI review results cannot be supplied through these endpoints. ChatGPT/MCP authorization is a separate OAuth flow with tokens bound to the /mcp/catalogue resource; those tokens do not authenticate this REST surface."
   },
   "servers": [
     {
@@ -2221,7 +2221,7 @@
         "tags": [
           "Reviews"
         ],
-        "description": "Returns owned request receipts, never question answers or review execution claims. Processing remains unavailable in this milestone.",
+        "description": "List owned safe review receipts. Source questions, proposed answers, reference text and findings require the separately protected result endpoint.",
         "security": [
           {
             "CatalogueBearer": []
@@ -2310,7 +2310,7 @@
         "tags": [
           "Reviews"
         ],
-        "description": "Targets an owned non-retired catalogue version or an owned pending_ai, pending_review, or invalid import item. The requested checks cover accuracy, format choice, category, wording, graphics, scoring and answering time. This milestone records intent only: processing_available is false and result is null. The same request key replays; conflicting payloads or a duplicate pending request with a new key return 409. No source content is sent to an AI provider and no question is modified.",
+        "description": "Record intent for an owned catalogue version or staged item. This does not make a provider call or grant spending permission. Explicit start requires reviews:write. Results and acceptance are separate. Idempotency replay returns the original request; a changed payload or duplicate pending intent conflicts.",
         "security": [
           {
             "CatalogueBearer": []
@@ -2321,7 +2321,7 @@
         ],
         "responses": {
           "202": {
-            "description": "Review intent saved, awaiting a future configured provider.",
+            "description": "Review intent saved; processing awaits an explicit authorized start.",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/X-Request-Id"
@@ -2446,7 +2446,7 @@
         "tags": [
           "Reviews"
         ],
-        "description": "The reviews:request scope grants request status access without granting catalogue or import answer-reading scopes. Other owners’ requests return 404.",
+        "description": "Read status and safe usage metadata. The result property in receipts is always null; use the result endpoint with source read permission to inspect findings.",
         "security": [
           {
             "CatalogueBearer": []
@@ -3800,6 +3800,356 @@
           }
         }
       }
+    },
+    "/review-requests/{review}/start": {
+      "post": {
+        "operationId": "startCatalogueAiReview",
+        "summary": "Explicitly start or resume a paid AI review",
+        "tags": [
+          "Reviews"
+        ],
+        "description": "Explicitly authorize provider spending under the configured review allowance. Replay does not repeat completed or uncertain calls; eligible saved output can be resumed without another call.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "reviews:write"
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "202": {
+            "description": "Successful response.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReviewRequest"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "parameters": [
+          {
+            "name": "review",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/review-requests/{review}/cancel": {
+      "post": {
+        "operationId": "cancelCatalogueAiReview",
+        "summary": "Cancel a review before a provider call begins",
+        "tags": [
+          "Reviews"
+        ],
+        "description": "Cancel eligible unstarted work. A provider call in progress cannot be cancelled.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "reviews:write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReviewRequest"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "parameters": [
+          {
+            "name": "review",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/review-requests/{review}/graphic": {
+      "post": {
+        "operationId": "generateCatalogueReviewGraphic",
+        "summary": "Explicitly generate a private review illustration",
+        "tags": [
+          "Reviews"
+        ],
+        "description": "Generate one private illustration with the configured image model and review allowance. Requires prompt and Idempotency-Key. Reuse the key only for the same operation. A human chooses whether to attach the result.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "reviews:write"
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          },
+          "202": {
+            "description": "Successful response.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReviewRequest"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          }
+        },
+        "parameters": [
+          {
+            "name": "review",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewGraphicInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/review-requests/{review}/result": {
+      "get": {
+        "operationId": "getCatalogueAiReviewResult",
+        "summary": "Read the owned source and AI proposal with findings and evidence",
+        "tags": [
+          "Reviews"
+        ],
+        "description": "Requires reviews:request and, dynamically, imports:read for a staged item or catalogue:read for a catalogue version. Human acceptance remains a web action. AI-supported claims and retrieved citations remain review advice.",
+        "security": [
+          {
+            "CatalogueBearer": []
+          }
+        ],
+        "x-required-scopes": [
+          "reviews:request"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReviewResult"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        },
+        "parameters": [
+          {
+            "name": "review",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -4246,10 +4596,11 @@
                 "statistics:read",
                 "reviews:request",
                 "generation:read",
-                "generation:write"
+                "generation:write",
+                "reviews:write"
               ]
             },
-            "maxItems": 8,
+            "maxItems": 9,
             "minItems": 1
           },
           "question_fields": {
@@ -4345,7 +4696,7 @@
             "const": "human_review"
           },
           "ai_review": {
-            "const": "awaiting_provider"
+            "const": "explicit_start_and_human_acceptance"
           },
           "ai_review_checks": {
             "type": "array",
@@ -4429,6 +4780,60 @@
               "provider_calls_window_hours",
               "external"
             ]
+          },
+          "review": {
+            "type": "object",
+            "description": "Review scope requirements and safe configured provider descriptors; no credentials.",
+            "properties": {
+              "request_scope": {
+                "const": "reviews:request"
+              },
+              "write_scope": {
+                "const": "reviews:write"
+              },
+              "result_source_scopes": {
+                "type": "object",
+                "properties": {
+                  "catalogue_version": {
+                    "const": "catalogue:read"
+                  },
+                  "import_item": {
+                    "const": "imports:read"
+                  }
+                },
+                "required": [
+                  "catalogue_version",
+                  "import_item"
+                ],
+                "additionalProperties": false
+              },
+              "human_acceptance": {
+                "const": "web_only"
+              },
+              "graphics": {
+                "const": "explicit_optional_generation"
+              },
+              "max_reference_characters": {
+                "const": 12000
+              },
+              "providers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "description": "Provider ID, availability, model and usage-limit metadata; never an API key."
+                }
+              }
+            },
+            "required": [
+              "request_scope",
+              "write_scope",
+              "result_source_scopes",
+              "human_acceptance",
+              "graphics",
+              "max_reference_characters",
+              "providers"
+            ],
+            "additionalProperties": false
           }
         },
         "additionalProperties": false,
@@ -4443,7 +4848,8 @@
           "publication",
           "ai_review",
           "ai_review_checks",
-          "generation"
+          "generation",
+          "review"
         ]
       },
       "QuestionType": {
@@ -7093,6 +7499,18 @@
             "type": "string",
             "format": "uuid",
             "description": "Optional compatibility field. If supplied, it must match the Idempotency-Key header. The header is still required."
+          },
+          "provider_id": {
+            "type": "string",
+            "maxLength": 50,
+            "default": "openai"
+          },
+          "reference_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 12000
           }
         },
         "additionalProperties": false,
@@ -7110,7 +7528,21 @@
             "format": "uuid"
           },
           "status": {
-            "const": "awaiting_provider"
+            "type": "string",
+            "enum": [
+              "awaiting_provider",
+              "queued",
+              "running",
+              "waiting",
+              "processing",
+              "paused",
+              "complete",
+              "accepted",
+              "rejected",
+              "cancelled",
+              "failed",
+              "outcome_unknown"
+            ]
           },
           "target_type": {
             "type": "string",
@@ -7145,7 +7577,8 @@
             "uniqueItems": true
           },
           "processing_available": {
-            "const": false
+            "type": "boolean",
+            "description": "Whether the selected review provider is configured and enabled. Does not imply that processing was started."
           },
           "result": {
             "type": "null"
@@ -7179,6 +7612,73 @@
             "required": [
               "self"
             ]
+          },
+          "provider_id": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "result_available": {
+            "type": "boolean"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "usage": {
+            "type": [
+              "object",
+              "array",
+              "null"
+            ],
+            "description": "Safe provider token counters when reported."
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "graphic_status": {
+            "type": "string"
+          },
+          "graphic_usage": {
+            "type": [
+              "object",
+              "array",
+              "null"
+            ]
+          },
+          "graphic_error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "graphic_error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accepted_version_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         },
         "additionalProperties": false,
@@ -7193,7 +7693,19 @@
           "message",
           "created_at",
           "updated_at",
-          "links"
+          "links",
+          "provider_id",
+          "result_available",
+          "attempts",
+          "usage",
+          "error_code",
+          "error_message",
+          "graphic_status",
+          "graphic_usage",
+          "graphic_error_code",
+          "graphic_error_message",
+          "accepted_version_id",
+          "completed_at"
         ]
       },
       "EmptyBody": {
@@ -8213,6 +8725,380 @@
           "questions"
         ],
         "description": "Always stages through the fixed external_ai provider. Submitted source/licence assertions do not confer verified rights; trusted attribution and mandatory AI review are applied by the adapter. No publication or AI approval fields are accepted."
+      },
+      "ReviewGraphicInput": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting_provider",
+              "queued",
+              "running",
+              "waiting",
+              "processing",
+              "paused",
+              "complete",
+              "accepted",
+              "rejected",
+              "cancelled",
+              "failed",
+              "outcome_unknown"
+            ]
+          },
+          "target_type": {
+            "type": "string",
+            "enum": [
+              "catalogue_version",
+              "import_item"
+            ]
+          },
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "accuracy",
+                "question_type",
+                "category",
+                "wording",
+                "graphics",
+                "scoring",
+                "answering_time"
+              ]
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "processing_available": {
+            "type": "boolean",
+            "description": "Whether the selected review provider is configured and enabled. Does not imply that processing was started."
+          },
+          "result": {
+            "type": "null"
+          },
+          "message": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "self": {
+                "type": "string",
+                "format": "uri-reference"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "self"
+            ]
+          },
+          "provider_id": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "result_available": {
+            "type": "boolean"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "usage": {
+            "type": [
+              "object",
+              "array",
+              "null"
+            ],
+            "description": "Safe provider token counters when reported."
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "graphic_status": {
+            "type": "string"
+          },
+          "graphic_usage": {
+            "type": [
+              "object",
+              "array",
+              "null"
+            ]
+          },
+          "graphic_error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "graphic_error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accepted_version_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "source": {
+            "type": [
+              "object",
+              "array"
+            ],
+            "description": "Frozen source question and existing media IDs; no storage paths."
+          },
+          "proposal": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Proposed complete question fields for human editing; ordinary question validation still applies."
+          },
+          "findings": {
+            "type": [
+              "object",
+              "array"
+            ],
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "enum": [
+                    "supported",
+                    "suggestion",
+                    "uncertain",
+                    "not_applicable"
+                  ]
+                },
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "summary"
+              ]
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "claim": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "enum": [
+                    "web_search",
+                    "unverified_suggestion",
+                    "supplied_reference"
+                  ]
+                },
+                "retrieved": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "title",
+                "url",
+                "kind",
+                "retrieved"
+              ]
+            }
+          },
+          "uncertainties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "graphic_brief": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "validation_errors": {
+            "type": [
+              "object",
+              "array"
+            ]
+          },
+          "reference_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 12000
+          },
+          "source_fingerprint": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "requires_resolution": {
+            "type": "boolean"
+          },
+          "resolution_notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          },
+          "graphic": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "mime": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "size_bytes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "prompt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "available",
+              "mime",
+              "size_bytes",
+              "prompt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "target_type",
+          "target_id",
+          "checks",
+          "processing_available",
+          "result",
+          "message",
+          "created_at",
+          "updated_at",
+          "links",
+          "provider_id",
+          "result_available",
+          "attempts",
+          "usage",
+          "error_code",
+          "error_message",
+          "graphic_status",
+          "graphic_usage",
+          "graphic_error_code",
+          "graphic_error_message",
+          "accepted_version_id",
+          "completed_at",
+          "source",
+          "proposal",
+          "findings",
+          "evidence",
+          "uncertainties",
+          "graphic_brief",
+          "validation_errors",
+          "reference_text",
+          "source_fingerprint",
+          "requires_resolution",
+          "resolution_notes",
+          "graphic"
+        ],
+        "description": "Authorized source and AI proposal. Source read permission is checked in addition to reviews:request. AI findings remain proposals; acceptance is a human web action."
       }
     }
   },
@@ -8224,6 +9110,7 @@
     "statistics:read": "Read authorized aggregate question statistics.",
     "reviews:request": "Request AI review and read owned request receipts.",
     "generation:read": "Read owned generation receipts, private generation briefs and schedules; generated answers still require imports:read.",
-    "generation:write": "Queue paid AI generation and manage owned recurring schedules using the installation provider account and configured limits."
+    "generation:write": "Queue paid AI generation and manage owned recurring schedules using the installation provider account and configured limits.",
+    "reviews:write": "Explicitly start/cancel owned reviews and generate private review illustrations using the configured paid review provider allowance; does not permit acceptance or publication."
   }
 }

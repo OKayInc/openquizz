@@ -3,6 +3,12 @@
 A self-hosted, open-source trivia system built with Laravel, Blade, Bootstrap 5,
 ordinary JavaScript, Redis, and Laravel Echo/Reverb. MIT licensed.
 
+**M6.2.5 — AI review and human acceptance.** Review staged OpenTDB/AI drafts or
+owned catalogue versions, inspect evidence and proposed improvements, optionally
+generate an illustration, and accept an edited private revision. Paid processing
+requires an explicit start; existing credentials gain no spending permission.
+See the [AI review and deployment guide](docs/M6.2.5.md).
+
 **M6.2.4 — AI generation and ChatGPT/MCP integration.** Generate private question
 batches manually, through the API, or on a schedule using a configurable OpenAI
 provider. Connect ChatGPT through scoped OAuth to submit externally generated
@@ -13,14 +19,13 @@ validation, enrichment and acceptance workflow in M6.2.5. See the
 **M6.2.3 — Authenticated catalogue API.** Named, scoped integration credentials
 give trusted clients access to private question/revision creation, protected
 graphics, staged imports, duplicate checks and authorized statistics. AI-review
-requests are recorded as awaiting a provider; AI processing remains a later
-milestone. See the [API and upgrade guide](docs/M6.2.3.md) and
+requests record intent; M6.2.5 adds explicitly started processing and human acceptance. See the [API and upgrade guide](docs/M6.2.3.md) and
 [OpenAPI contract](docs/openapi/catalogue-v1.json).
 
 **M6.2.2 — Catalogue providers and staged imports.** Import CSV, JSON and modern
 Excel files, or retrieve questions through the Open Trivia DB provider. Inspect
 validation and duplicate results before saving file-imported questions privately.
-OpenTDB content remains staged for the AI enrichment planned in M6.2.5.
+OpenTDB content remains staged until the AI review and human acceptance in M6.2.5.
 See the [provider and import guide](docs/M6.2.2.md).
 
 **M6.2.1 — Manual catalogue management.** Authorized authors can create questions
