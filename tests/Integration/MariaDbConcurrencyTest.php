@@ -11,6 +11,7 @@ use App\Domain\Participants\RegisterParticipant;
 use App\Domain\Questions\CatalogueAiSettings;
 use App\Domain\Questions\CatalogueImports;
 use App\Domain\Questions\CatalogueReviews;
+use App\Domain\Questions\CatalogueReviewSettings;
 use App\Domain\Questions\ManageCatalogue;
 use App\Events\GameStateChanged;
 use App\Events\ParticipantLobbyChanged;
@@ -18,6 +19,7 @@ use App\Models\CatalogueGeneration;
 use App\Models\CatalogueGenerationCall;
 use App\Models\CatalogueImportBatch;
 use App\Models\CatalogueImportItem;
+use App\Models\CatalogueReviewCall;
 use App\Models\CatalogueReviewRequest;
 use App\Models\CatalogueVersion;
 use App\Models\EventRegistration;
@@ -28,6 +30,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -498,6 +501,144 @@ class MariaDbConcurrencyTest extends TestCase
         }
     }
 
+    public function test_different_authors_cannot_reserve_the_same_final_review_allowance_from_stale_snapshots(): void
+    {
+        Queue::fake();
+        Http::preventStrayRequests();
+        $owner = User::factory()->owner()->create();
+        $actors = User::factory()->count(2)->create(['can_create_events' => true])->all();
+        $event = TriviaEvent::factory()->create(['created_by' => $owner->id]);
+        app(CatalogueReviewSettings::class)->update($owner, 'openai', [
+            'enabled' => true, 'model' => 'review-concurrency-fixture',
+            'api_key' => 'sk-review-concurrency-no-network-calls', 'max_output_tokens' => 512,
+            'daily_request_limit' => 1, 'author_daily_request_limit' => 1, 'max_active_requests' => 2,
+        ]);
+        $reviews = [];
+        foreach ($actors as $actor) {
+            $version = app(ManageCatalogue::class)->save($actor, null, [
+                'prompt' => 'A private review allowance fixture', 'answer_type' => 'text', 'exact_answer' => 'Private fixture answer',
+                'submission_key' => (string) Str::uuid7(),
+            ]);
+            $reviews[] = app(CatalogueReviews::class)->request($actor, null, [
+                'target_type' => 'catalogue_version', 'target_id' => $version->id,
+                'submission_key' => (string) Str::uuid7(),
+            ]);
+        }
+        $workers = array_map(fn (User $actor, CatalogueReviewRequest $review): Process => $this->worker('review-start', $event, $actor, $review->id), $actors, $reviews);
+        config()->set('database.connections.mariadb_hold', config('database.connections.mariadb'));
+        $holder = DB::connection('mariadb_hold');
+        $holder->beginTransaction();
+        $holder->table('catalogue_review_settings')->where('provider_id', 'openai')->lockForUpdate()->first();
+
+        try {
+            foreach ($workers as $worker) {
+                $worker->start();
+            }
+            foreach ($workers as $worker) {
+                $this->assertWorkerBlocked($worker, 'review-provider-setting', 'SNAPSHOT_READY');
+            }
+            // Both start() calls have read eligibility under REPEATABLE READ before
+            // waiting on the shared setting. The second must observe the first reservation.
+            $holder->commit();
+            foreach ($workers as $worker) {
+                $worker->wait();
+                $this->assertTrue($worker->isSuccessful(), $worker->getErrorOutput().$worker->getOutput());
+            }
+            $output = implode("\n", array_map(fn (Process $worker): string => $worker->getOutput(), $workers));
+            $this->assertSame(1, substr_count($output, 'REVIEW_STARTED '));
+            $this->assertSame(1, substr_count($output, 'ALLOWANCE_EXHAUSTED'));
+            $reviewIds = array_map(fn (CatalogueReviewRequest $review): string => $review->id, $reviews);
+            $this->assertSame(1, CatalogueReviewRequest::whereIn('id', $reviewIds)->where('status', 'queued')->count());
+            $this->assertSame(1, CatalogueReviewRequest::whereIn('id', $reviewIds)->where('status', 'awaiting_provider')->count());
+            $this->assertSame(0, (int) CatalogueReviewRequest::whereIn('id', $reviewIds)->sum('attempts'));
+            $this->assertSame(0, CatalogueReviewCall::whereIn('review_request_id', $reviewIds)->count());
+            $this->assertSame(1, DB::table('audit_entries')->whereIn('actor_id', array_map(fn (User $actor): string => $actor->id, $actors))
+                ->where('action', 'catalogue.ai_review.started')->count());
+            Http::assertNothingSent();
+        } finally {
+            $this->releaseEventLock($holder);
+            foreach ($workers as $worker) {
+                if ($worker->isRunning()) {
+                    $worker->stop(1);
+                }
+            }
+        }
+    }
+
+    public function test_parallel_acceptance_of_one_ai_review_creates_one_new_private_revision(): void
+    {
+        Queue::fake();
+        Http::preventStrayRequests();
+        $actor = User::factory()->create(['can_create_events' => true]);
+        $event = TriviaEvent::factory()->create(['created_by' => $actor->id]);
+        $source = app(ManageCatalogue::class)->save($actor, null, [
+            'prompt' => 'Original concurrency review question', 'answer_type' => 'text', 'exact_answer' => 'Original answer',
+            'source' => 'Isolated concurrency fixture', 'licence' => 'CC0 1.0',
+            'submission_key' => (string) Str::uuid7(),
+        ]);
+        $sourceAttributes = $source->fresh()->getAttributes();
+        $review = app(CatalogueReviews::class)->request($actor, null, [
+            'target_type' => 'catalogue_version', 'target_id' => $source->id,
+            'submission_key' => (string) Str::uuid7(),
+        ]);
+        $proposal = [...$review->source_snapshot, 'prompt' => 'Reviewed concurrency question', 'exact_answer' => 'Accepted answer'];
+        // The race concerns human acceptance, so seed a completed provider fixture.
+        // No provider is configured and no review or image request is sent.
+        $review->forceFill([
+            'status' => 'complete', 'completed_at' => now(), 'model' => 'completed-review-fixture',
+            'result' => ['question' => $proposal,
+                'findings' => ['accuracy' => ['status' => 'supported', 'summary' => 'Completed isolated fixture.']],
+                'evidence' => [], 'uncertainties' => [], 'graphic_brief' => null],
+            'validation_errors' => [],
+        ])->save();
+        $input = [...$proposal, 'source_fingerprint' => $review->source_fingerprint,
+            'submission_key' => (string) Str::uuid7(), 'acknowledge_accuracy' => true,
+            'resolution_notes' => 'Manually checked the isolated fixture for this acceptance race.'];
+        $workers = [
+            $this->worker('review-accept', $event, $actor, json_encode($input, JSON_THROW_ON_ERROR), $review->id),
+            $this->worker('review-accept', $event, $actor, json_encode($input, JSON_THROW_ON_ERROR), $review->id),
+        ];
+        $holder = $this->lockAuthor($actor);
+
+        try {
+            foreach ($workers as $worker) {
+                $worker->start();
+            }
+            foreach ($workers as $worker) {
+                $this->assertWorkerBlocked($worker, 'author-row');
+            }
+            $holder->commit();
+            foreach ($workers as $worker) {
+                $worker->wait();
+                $this->assertTrue($worker->isSuccessful(), $worker->getErrorOutput().$worker->getOutput());
+            }
+            $review->refresh();
+            $version = CatalogueVersion::where('catalogue_item_id', $source->catalogue_item_id)->where('revision', 2)->sole();
+            foreach ($workers as $worker) {
+                $this->assertStringContainsString('VERSION '.$version->id, $worker->getOutput());
+            }
+            $this->assertSame('accepted', $review->status);
+            $this->assertSame($version->id, $review->accepted_version_id);
+            $this->assertSame($actor->id, $review->accepted_by);
+            $this->assertSame('private', $version->status);
+            $this->assertSame($proposal['prompt'], $version->prompt);
+            $this->assertSame($proposal['exact_answer'], $version->snapshot['exact_answer']);
+            $this->assertSame(2, CatalogueVersion::where('catalogue_item_id', $source->catalogue_item_id)->count());
+            $this->assertSame($sourceAttributes, $source->fresh()->getAttributes());
+            $this->assertSame($version->id, app(CatalogueReviews::class)->accept($actor, $review, $input)->id);
+            $this->assertSame(2, CatalogueVersion::where('catalogue_item_id', $source->catalogue_item_id)->count());
+            $this->assertSame(0, $event->questions()->count());
+            Http::assertNothingSent();
+        } finally {
+            $this->releaseEventLock($holder);
+            foreach ($workers as $worker) {
+                if ($worker->isRunning()) {
+                    $worker->stop(1);
+                }
+            }
+        }
+    }
+
     private function lockAuthor(User $actor): Connection
     {
         config()->set('database.connections.mariadb_hold', config('database.connections.mariadb'));
@@ -600,6 +741,42 @@ if ($argv[1] === 'import-file') {
         }
         fwrite(STDOUT, "ALLOWANCE_EXHAUSTED\n");
     }
+} elseif ($argv[1] === 'review-start') {
+    \Illuminate\Support\Facades\Queue::fake();
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    \Illuminate\Support\Facades\DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+    $review = \App\Models\CatalogueReviewRequest::findOrFail($argv[4]);
+    $snapshotAnnounced = false;
+    \Illuminate\Support\Facades\DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) use (&$snapshotAnnounced): void {
+        $sql = strtolower($query->sql);
+        if (! $snapshotAnnounced && $query->connection->transactionLevel() === 1
+            && str_starts_with($sql, 'select ') && str_contains($sql, '`event_registrations`')
+            && ! str_contains($sql, 'for update')) {
+            // Observe the real eligibility read inside start(), without wrapping
+            // its retried transaction in another test-owned snapshot.
+            $snapshotAnnounced = true;
+            fwrite(STDOUT, "SNAPSHOT_READY\n");
+            fflush(STDOUT);
+        }
+    });
+    try {
+        $review = app(\App\Domain\Questions\CatalogueReviews::class)->start($user, $review);
+        fwrite(STDOUT, 'REVIEW_STARTED '.$review->id."\n");
+    } catch (\Illuminate\Validation\ValidationException $exception) {
+        if (! $exception->validator->errors()->has('review')) {
+            throw $exception;
+        }
+        fwrite(STDOUT, "ALLOWANCE_EXHAUSTED\n");
+    }
+    \Illuminate\Support\Facades\Http::assertNothingSent();
+} elseif ($argv[1] === 'review-accept') {
+    \Illuminate\Support\Facades\Queue::fake();
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    $input = json_decode($argv[4], true, 32, JSON_THROW_ON_ERROR);
+    $review = \App\Models\CatalogueReviewRequest::findOrFail($argv[5]);
+    $version = app(\App\Domain\Questions\CatalogueReviews::class)->accept($user, $review, $input);
+    fwrite(STDOUT, 'VERSION '.$version->id."\n");
+    \Illuminate\Support\Facades\Http::assertNothingSent();
 } elseif ($argv[1] === 'register') {
     app(\App\Domain\Participants\RegisterParticipant::class)->enroll($user, $event, null);
 } elseif ($argv[1] === 'check-in') {

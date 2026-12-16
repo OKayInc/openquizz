@@ -26,7 +26,7 @@ class AiProvidersTest extends TestCase
         Http::preventStrayRequests();
     }
 
-    public function test_generation_and_external_submission_are_registered_without_review_authority_or_mutable_endpoints(): void
+    public function test_native_capabilities_and_external_submission_are_registered_without_mutable_endpoints(): void
     {
         $registry = app(CatalogueProviderRegistry::class);
         $openai = $registry->get('openai');
@@ -34,7 +34,7 @@ class AiProvidersTest extends TestCase
         $this->assertInstanceOf(GenerationCatalogueProvider::class, $openai);
         $this->assertNotInstanceOf(RemoteCatalogueProvider::class, $openai);
         $this->assertNotInstanceOf(GenerationCatalogueProvider::class, $external);
-        $this->assertSame(['generation'], $registry->descriptors()['openai']['capabilities']);
+        $this->assertSame(['generation', 'review', 'fact_check', 'graphics'], $registry->descriptors()['openai']['capabilities']);
         $this->assertSame(['import'], $registry->descriptors()['external_ai']['capabilities']);
         foreach ([$openai, $external] as $provider) {
             $this->assertTrue($provider->requiresEnrichment());

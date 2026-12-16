@@ -8,6 +8,7 @@ use App\Domain\Questions\QuestionMedia;
 use App\Models\TriviaEvent;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
@@ -64,11 +65,15 @@ class AuditContentCommand extends Command
                 DB::table('question_options')->whereNotNull('image_path')
                     ->selectRaw('id, image_path as path, image_mime as mime, image_size_bytes as size_bytes, image_sha256 as sha256')->lazyById(100),
             ];
+            if (Schema::hasColumn('catalogue_review_requests', 'graphic_path')) {
+                $rows[] = DB::table('catalogue_review_requests')->whereNotNull('graphic_path')
+                    ->selectRaw('id, graphic_path as path, graphic_mime as mime, graphic_size_bytes as size_bytes, graphic_sha256 as sha256')->lazyById(100);
+            }
 
             foreach ($rows as $kind => $items) {
                 foreach ($items as $item) {
                     $mediaCount++;
-                    $reference = ['Catalogue image ', 'Question image ', 'Option image '][$kind].$item->id;
+                    $reference = ['Catalogue image ', 'Question image ', 'Option image ', 'Review image '][$kind].$item->id;
                     $path = (string) $item->path;
 
                     if (isset($references[$path])) {

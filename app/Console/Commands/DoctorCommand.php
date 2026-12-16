@@ -163,6 +163,18 @@ class DoctorCommand extends Command
                 }
             }
         });
+        $check('M6.2.5 AI review schema', function (): void {
+            $columns = [
+                'catalogue_review_settings' => ['id', 'provider_id', 'enabled', 'api_key', 'model', 'image_model', 'max_output_tokens', 'daily_request_limit', 'author_daily_request_limit', 'max_active_requests'],
+                'catalogue_review_calls' => ['id', 'review_request_id', 'status', 'started_at'],
+                'catalogue_review_requests' => ['source_snapshot', 'result', 'graphic_path', 'graphic_mime', 'graphic_size_bytes', 'graphic_sha256'],
+            ];
+            foreach ($columns as $table => $required) {
+                if (! Schema::hasColumns($table, $required)) {
+                    throw new RuntimeException('Missing AI review migration.');
+                }
+            }
+        });
         $check('XLSX import support', function (): void {
             $setting = CatalogueProviderSetting::query()->where('provider_id', 'xlsx')->first();
             if ($setting !== null && ! $setting->enabled) {

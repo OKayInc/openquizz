@@ -6,6 +6,8 @@ use App\Http\Controllers\CatalogueImportController;
 use App\Http\Controllers\CatalogueProviderController;
 use Illuminate\Support\Facades\Route;
 
+require __DIR__.'/catalogue_reviews.php';
+
 Route::name('catalogue.imports.')->controller(CatalogueImportController::class)->group(function (): void {
     Route::get('/catalogue/imports', 'index')->name('index');
     Route::get('/catalogue/imports/create', 'create')->name('create');

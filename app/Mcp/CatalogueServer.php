@@ -13,9 +13,9 @@ final class CatalogueServer
 {
     public const VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'];
 
-    public const INFO = ['name' => 'OpenQuizz catalogue', 'version' => '1.0.0'];
+    public const INFO = ['name' => 'OpenQuizz catalogue', 'version' => '1.1.0'];
 
-    private const INSTRUCTIONS = 'Use account-scoped tools to inspect accessible catalogue questions, stage AI-generated questions and request review. Submissions remain private and require AI and human review before publication. Reuse a UUID submission_key only when retrying the same operation. Native generation uses the configured paid AI allowance. Never claim a staged question has been verified or published.';
+    private const INSTRUCTIONS = 'Use account-scoped tools to inspect accessible catalogue questions, stage AI-generated questions and request review. Recording review intent does not start processing. Explicit review starts and illustration generation use the configured paid review allowance and require reviews:write. Review results are proposals; human acceptance in the web interface creates a private catalogue revision. Global publication has a separate human approval. Reuse a UUID submission_key only when retrying the same operation. Native generation uses the configured paid AI allowance. Never claim a staged question or an AI proposal has been verified, accepted or published.';
 
     public function handle(Request $request): JsonResponse|Response
     {

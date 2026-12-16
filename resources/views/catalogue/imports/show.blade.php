@@ -41,7 +41,7 @@
     @endif
 </div>
 @if ($batch->requires_enrichment)
-    <p class="alert alert-info">These questions require AI review, planned for M6.2.4–M6.2.5. Their wording, answers, category, difficulty, and reuse terms are preserved for review. They cannot be added to the catalogue yet, and no AI polishing has been performed.</p>
+    <p class="alert alert-info">These questions require AI review and human acceptance. Open a staged question to request its review, inspect the findings, and save the final version privately. Original source records and reuse terms are preserved.</p>
 @elseif ($batch->status === 'complete')
     <p>Preview each candidate and check its answer, wording, source, and reuse terms. Add accepted questions to your private catalogue, where you can revise them and add graphics. Publishing globally is a separate review step.</p>
 @endif

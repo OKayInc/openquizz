@@ -47,7 +47,7 @@ final class CatalogueTool
                 'required' => $this->definition['required'], 'additionalProperties' => false,
             ],
             'annotations' => [
-                'readOnlyHint' => ! $this->definition['write'], 'destructiveHint' => $this->definition['action'] === 'cancel',
+                'readOnlyHint' => ! $this->definition['write'], 'destructiveHint' => in_array($this->definition['action'], ['cancel', 'cancelReview'], true),
                 'idempotentHint' => $this->definition['idempotent'], 'openWorldHint' => $this->definition['openWorld'],
             ],
             'securitySchemes' => $security, '_meta' => ['securitySchemes' => $security],
@@ -111,11 +111,12 @@ final class CatalogueTool
         } catch (HttpExceptionInterface $exception) {
             $status = $exception->getStatusCode();
             $token = isset($inner) ? $inner->attributes->get('catalogue_api_token') : null;
+            $requiredScope = isset($inner) ? $inner->attributes->get('catalogue_required_scope', $this->definition['scope']) : $this->definition['scope'];
             if ($status === 403 && $token instanceof CatalogueApiToken && $token->oauth_grant_id !== null
-                && ! $token->permits($this->definition['scope'])) {
+                && ! $token->permits($requiredScope)) {
                 $grant = CatalogueOAuthGrant::query()->with('client')->find($token->oauth_grant_id);
-                if ($grant !== null && $grant->isActive() && in_array($this->definition['scope'], $grant->client?->scopes ?? [], true)) {
-                    return $this->failure(403, 'Authorize the additional permission to use this tool.', scope: $this->definition['scope']);
+                if ($grant !== null && $grant->isActive() && in_array($requiredScope, $grant->client?->scopes ?? [], true)) {
+                    return $this->failure(403, 'Authorize the additional permission to use this tool.', scope: $requiredScope);
                 }
             }
 

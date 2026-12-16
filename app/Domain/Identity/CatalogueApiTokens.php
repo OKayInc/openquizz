@@ -25,6 +25,7 @@ final class CatalogueApiTokens
         'imports:write' => 'Submit content for import and manage your staged items',
         'statistics:read' => 'Read question statistics your account is authorized to see',
         'reviews:request' => 'Request AI review and read your review requests',
+        'reviews:write' => 'Start AI reviews and generate review illustrations using your configured paid AI allowance',
         'generation:read' => 'Read your AI generation requests and schedules',
         'generation:write' => 'Generate questions and manage schedules using your configured paid AI allowance',
     ];

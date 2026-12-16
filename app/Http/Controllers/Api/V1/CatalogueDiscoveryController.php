@@ -6,6 +6,7 @@ use App\Domain\Questions\CatalogueAiSettings;
 use App\Domain\Questions\CatalogueMetadata;
 use App\Domain\Questions\CatalogueProviderSettings;
 use App\Domain\Questions\CatalogueReviews;
+use App\Domain\Questions\CatalogueReviewSettings;
 use App\Domain\Questions\QuestionCatalogue;
 use App\Domain\Questions\QuestionClassificationOptions;
 use App\Http\Controllers\Controller;
@@ -44,8 +45,15 @@ final class CatalogueDiscoveryController extends Controller
             'idempotency_header' => 'Idempotency-Key',
             'catalogue_writes' => 'private_immutable_revisions',
             'publication' => 'human_review',
-            'ai_review' => 'awaiting_provider',
+            'ai_review' => 'explicit_start_and_human_acceptance',
             'ai_review_checks' => CatalogueReviews::CHECKS,
+            'review' => [
+                'request_scope' => 'reviews:request', 'write_scope' => 'reviews:write',
+                'result_source_scopes' => ['catalogue_version' => 'catalogue:read', 'import_item' => 'imports:read'],
+                'human_acceptance' => 'web_only', 'graphics' => 'explicit_optional_generation',
+                'max_reference_characters' => 12000,
+                'providers' => array_values(app(CatalogueReviewSettings::class)->descriptors($request->user())),
+            ],
             'generation' => [
                 'input_fields' => ['provider_id', ...CatalogueGenerationRequest::BRIEF_FIELDS, 'submission_key'],
                 'read_scope' => 'generation:read', 'write_scope' => 'generation:write',
